@@ -13,7 +13,7 @@ internal sealed record SquareRefund(string? Id, string? Status, string? Reason)
     /// <summary>
     /// Gets the parsed status; a word the plugin does not know reads as <see cref="SquareRefundStatus.Unknown"/>.
     /// </summary>
-    public SquareRefundStatus Kind => SquareWire.Parse(Status, SquareRefundStatus.Unknown);
+    public SquareRefundStatus Kind => SquareWire.RefundStatus(Status);
 
     /// <summary>Tells whether the refund moves, or has moved, money back.</summary>
     /// <returns>

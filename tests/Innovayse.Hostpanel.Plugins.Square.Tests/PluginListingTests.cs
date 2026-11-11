@@ -7,8 +7,8 @@ namespace Innovayse.Hostpanel.Plugins.Square.Tests;
 
 /// <summary>
 /// What the marketplace shows for the plugin: the tags in <c>plugin.json</c> and the cover and screenshots in the
-/// <c>screenshots</c> folder that ships in the package. The marketplace refuses a package whose tags or images
-/// break its rules, so these tests fail first, in this repository, instead of at publish time.
+/// <c>screenshots</c> folder that ships in the package. The marketplace refuses a package whose tags or images break
+/// its rules, so these tests fail first, in this repository, instead of at publish time.
 /// </summary>
 public sealed partial class PluginListingTests
 {

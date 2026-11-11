@@ -74,8 +74,11 @@ proven paid as above.
 Amounts: Square takes and reports whole minor units (cents, and whole yen), the same unit the host uses, so nothing is
 converted or rounded. An amount in an answer that is not a whole number is a failure.
 
-Answers are read up to 1 MiB; a larger one is a failure. An error code is taken from an answer only when it has the
-shape of a code (capitals, digits, underscores, at most 64 characters), so free text never enters a message or a log.
+Answers are read up to 1 MiB, also when they arrive without a length; a larger one is a failure. A call that takes
+longer than 30 seconds, headers and body together, is a failure too. Every failure names its kind in the message and in
+the log (refused, timeout, transport, unreadable, too large, a checkout address that is not Square's, an answer without
+an order). An error code is taken from an answer only when it has the shape of a code (capitals, digits, underscores,
+at most 64 characters), so free text never enters a message or a log.
 
 ## Settings
 

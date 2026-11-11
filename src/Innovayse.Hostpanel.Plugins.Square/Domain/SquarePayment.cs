@@ -22,7 +22,7 @@ internal sealed record SquarePayment(
     /// <summary>
     /// Gets the parsed status; a word other than completed reads as <see cref="SquarePaymentStatus.Unknown"/>.
     /// </summary>
-    public SquarePaymentStatus Kind => SquareWire.Parse(Status, SquarePaymentStatus.Unknown);
+    public SquarePaymentStatus Kind => SquareWire.PaymentStatus(Status);
 
     /// <summary>
     /// Tells whether this answer is the payment that was asked for and settles the order asked about.

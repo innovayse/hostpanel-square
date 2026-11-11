@@ -15,9 +15,9 @@ namespace Innovayse.Hostpanel.Plugins.Square.Application;
 /// <summary>
 /// Square payment gateway plugin. A payment is a Square payment link the payer completes on Square's own hosted
 /// checkout page; the gateway order id is the id of the order Square creates for the link. The plugin reads the order
-/// and its payment when the host asks for the status, and refunds the payment on request. It has no webhook:
-/// settlement is the host's polling of <see cref="GetStatusAsync"/>, which always reads Square's own state. Configured
-/// from the admin Integrations page through the <c>integration:square:*</c> settings.
+/// and its payment when the host asks for the status, and refunds the payment on request. It has no webhook: settlement
+/// is the host's polling of <see cref="GetStatusAsync"/>, which always reads Square's own state. Configured from the
+/// admin Integrations page through the <c>integration:square:*</c> settings.
 /// </summary>
 public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
 {
@@ -33,7 +33,12 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// <summary>HTTP client used for every call to Square.</summary>
     private readonly HttpClient _http;
 
-    /// <summary>Initializes the gateway; called by the plugin activator through its public constructor.</summary>
+    /// <summary>The clock the timeout of every call to Square runs on.</summary>
+    private readonly TimeProvider _time;
+
+    /// <summary>
+    /// Initializes the gateway on the system clock; called by the plugin activator through its public constructor.
+    /// </summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="httpClientFactory">Factory for the outbound HTTP client.</param>
@@ -41,25 +46,28 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         IConfiguration configuration,
         ILogger<SquarePaymentGateway> logger,
         IHttpClientFactory httpClientFactory)
-        : this(configuration, logger, httpClientFactory.CreateClient(PluginId))
+        : this(configuration, logger, httpClientFactory.CreateClient(PluginId), TimeProvider.System)
     {
     }
 
     /// <summary>
-    /// Test seam: initializes the gateway with an explicit HTTP client. Internal on purpose, so the activator only ever
-    /// sees the factory constructor (a bare <see cref="HttpClient"/> is not registered for injection).
+    /// Test seam: initializes the gateway with an explicit HTTP client and clock. Internal on purpose, so the activator
+    /// only ever sees the factory constructor (a bare <see cref="HttpClient"/> is not registered for injection).
     /// </summary>
     /// <param name="configuration">Composed configuration carrying the integration settings.</param>
     /// <param name="logger">Structured logger.</param>
     /// <param name="httpClient">HTTP client used for Square calls.</param>
+    /// <param name="time">The clock the timeout of every call to Square runs on.</param>
     internal SquarePaymentGateway(
         IConfiguration configuration,
         ILogger<SquarePaymentGateway> logger,
-        HttpClient httpClient)
+        HttpClient httpClient,
+        TimeProvider time)
         : base(PluginId, configuration, logger)
     {
         _logger = logger;
         _http = httpClient;
+        _time = time;
     }
 
     /// <inheritdoc/>
@@ -72,7 +80,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// <exception cref="ArgumentOutOfRangeException">The amount is not above zero.</exception>
     /// <exception cref="InvalidOperationException">A setting of the mode is missing or not understood.</exception>
     /// <exception cref="SquareApiException">
-    /// Square refused the call, could not be reached, or named a checkout page that is not Square's own.
+    /// Square refused the call, could not be reached, named a checkout page that is not its own, or named no order.
     /// </exception>
     public async Task<PaymentSession> CreatePaymentAsync(PaymentInstruction instruction, CancellationToken ct)
     {
@@ -100,10 +108,15 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
             instruction.Description);
         var link = await client.CreatePaymentLinkAsync(instruction, currency, locationId, key, ct);
 
-        // The payer is sent to whatever address Square names; only a Square address of this mode may reach the host.
-        if (string.IsNullOrEmpty(link.OrderId) || link.Url is null || !SquareHosts.IsSquareHttpsUrl(link.Url, mode))
+        if (string.IsNullOrEmpty(link.OrderId))
         {
-            throw new SquareApiException(SquareOperations.CreatePaymentLink, null, null);
+            throw new SquareApiException(SquareOperations.CreatePaymentLink, SquareFailureKind.MissingOrderId);
+        }
+
+        // The payer is sent to whatever address Square names; only a Square address of this mode may reach the host.
+        if (link.Url is null || !SquareHosts.IsSquareHttpsUrl(link.Url, mode))
+        {
+            throw new SquareApiException(SquareOperations.CreatePaymentLink, SquareFailureKind.ForeignAddress);
         }
 
         return new PaymentSession(link.OrderId, link.Url);
@@ -114,8 +127,8 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// Square does not know the order in this mode, but does in the other mode, or a setting of the mode is missing.
     /// </exception>
     /// <exception cref="SquareApiException">
-    /// Square refused the call, or the look in the other mode, for a reason other than a missing order, or
-    /// could not be reached.
+    /// Square refused the call, or the look in the other mode, for a reason other than a missing order, or Square could
+    /// not be reached.
     /// </exception>
     public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
@@ -140,17 +153,13 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         return SquarePaymentStatusMapper.Map(order, settlement, gatewayOrderId, _logger);
     }
 
-    /// <summary>
-    /// Always refuses: a refund without the host's refund id could not be told from a repeat of itself.
-    /// </summary>
-    /// <param name="gatewayOrderId">The Square order id.</param>
-    /// <param name="amountMinor">The amount in minor units.</param>
-    /// <param name="ct">Cancellation token.</param>
-    /// <returns>
-    /// A task that is always faulted with a <see cref="NotSupportedException"/>: the host calls
-    /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/>, which carries the refund id the
-    /// idempotency key is made from, so this overload has no safe way to refund.
-    /// </returns>
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Always refuses: a refund without the host's refund id could not be told from a repeat of itself. The task is
+    /// always faulted with a <see cref="NotSupportedException"/>, never thrown on the call, because the host calls
+    /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/>, which carries the refund id the idempotency key
+    /// is made from.
+    /// </remarks>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
         return Task.FromException<string>(
@@ -164,8 +173,8 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// The host's <see cref="RefundInstruction.RefundId"/> is the idempotency key of the refund and is also kept as its
     /// reason. As Square forgets a key after a while, the refunded total of the payment is read first: when it already
     /// covers <see cref="RefundInstruction.AlreadyRefundedMinor"/> plus the amount, the refund happened earlier,
-    /// nothing is sent and the id of the refund made for that refund id is answered. A total that cannot be read,
-    /// or an earlier refund that cannot be found, throws and nothing is sent.
+    /// nothing is sent and the id of the refund made for that refund id is answered. A total that cannot be read, or an
+    /// earlier refund that cannot be found, throws and nothing is sent.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="instruction"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The order id or the refund id is blank.</exception>
@@ -173,8 +182,8 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// The amount is not above zero or the earlier total is negative.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The order is not proven paid, the refunded total cannot be read, a refund the total covers cannot be found,
-    /// or Square did not accept the refund or answered it without an id.
+    /// The order is not proven paid, the refunded total cannot be read, a refund the total covers cannot be found, or
+    /// Square did not accept the refund or answered it without an id.
     /// </exception>
     /// <exception cref="SquareApiException">
     /// Square refused a call or could not be reached.
@@ -220,16 +229,22 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
             instruction.RefundId,
             SquareRequestIds.ForRefund(instruction.RefundId),
             ct);
-        if (string.IsNullOrEmpty(refund.Id) || !refund.IsAccepted())
+        if (!refund.IsAccepted())
         {
             _logger.LogWarning(
                 "Square refund of payment {PaymentId} ended with status {Status}", settlement.PaymentId, refund.Kind);
             throw new InvalidOperationException(
-                refund.IsAccepted()
-                    ? $"Square: the refund of payment {settlement.PaymentId} came back without a refund id, "
-                        + "so it cannot be confirmed."
-                    : $"Square: the refund of payment {settlement.PaymentId} was not made, "
-                        + $"Square reports it as {refund.Kind}.");
+                $"Square: the refund of payment {settlement.PaymentId} was not made, "
+                + $"Square reports it as {refund.Kind}.");
+        }
+
+        if (string.IsNullOrEmpty(refund.Id))
+        {
+            _logger.LogWarning(
+                "Square refund of payment {PaymentId} was accepted without a refund id", settlement.PaymentId);
+            throw new InvalidOperationException(
+                $"Square: the refund of payment {settlement.PaymentId} came back without a refund id, "
+                + "so it cannot be confirmed.");
         }
 
         return refund.Id;
@@ -341,7 +356,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
             throw new InvalidOperationException($"Square: the '{settingKey}' setting is not a valid access token.");
         }
 
-        return new SquareApiClient(_http, mode, token, _logger);
+        return new SquareApiClient(_http, mode, token, _logger, _time);
     }
 
     /// <summary>Reads the access token of a mode, without the spaces a pasted token often carries.</summary>

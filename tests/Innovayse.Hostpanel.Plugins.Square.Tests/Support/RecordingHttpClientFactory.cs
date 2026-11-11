@@ -1,8 +1,8 @@
 namespace Innovayse.Hostpanel.Plugins.Square.Tests.Support;
 
 /// <summary>
-/// An HTTP client factory that remembers the name it was asked for, so a test can prove the gateway asks
-/// under its plugin id.
+/// An HTTP client factory that remembers the name it was asked for, so a test can prove the gateway asks under its
+/// plugin id.
 /// </summary>
 internal sealed class RecordingHttpClientFactory : IHttpClientFactory
 {

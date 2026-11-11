@@ -227,8 +227,7 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The icon is a plain SVG: an <c>svg</c> root, a title, no script, no event handler and no reference
-    /// outside the document.
+    /// The icon is a plain SVG: an <c>svg</c> root, a title, no script, no event handler and no outside reference.
     /// </summary>
     [Fact]
     public void Icon_Committed_IsAPlainTitledSvg()

@@ -1,6 +1,7 @@
 using Innovayse.Hostpanel.Plugins.Square.Application;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Configuration;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Tests.Support;
 
@@ -38,11 +39,14 @@ internal sealed class GatewayHarness
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        Gateway = new SquarePaymentGateway(configuration, Logger, new HttpClient(Handler));
+        Gateway = new SquarePaymentGateway(configuration, Logger, new HttpClient(Handler), Time);
     }
 
     /// <summary>Gets the fake Square the gateway talks to.</summary>
     public FakeHttpMessageHandler Handler { get; } = new();
+
+    /// <summary>Gets the clock the gateway runs its timeouts on, so a test moves it without waiting.</summary>
+    public FakeTimeProvider Time { get; } = new();
 
     /// <summary>Gets the logger the gateway writes to, so a test can read what was logged.</summary>
     public CapturingLogger<SquarePaymentGateway> Logger { get; } = new();

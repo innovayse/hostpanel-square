@@ -1,8 +1,7 @@
 namespace Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 
 /// <summary>
-/// The status of a refund as the Refunds API reports it. Read with <see cref="SquareWire.Parse{TEnum}"/>. Values
-/// start at 1.
+/// The status of a refund as the Refunds API reports it. Read with <see cref="SquareWire"/>. Values start at 1.
 /// </summary>
 internal enum SquareRefundStatus
 {

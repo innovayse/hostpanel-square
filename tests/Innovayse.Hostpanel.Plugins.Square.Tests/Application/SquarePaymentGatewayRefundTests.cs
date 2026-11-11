@@ -261,8 +261,8 @@ public sealed class SquarePaymentGatewayRefundTests
     }
 
     /// <summary>
-    /// A refund that is rejected, failed or of an unknown status is raised with a message that says so, and its
-    /// status is logged.
+    /// A refund that is rejected, failed or of an unknown status is raised with a message that says so, and its status
+    /// is logged.
     /// </summary>
     /// <param name="status">The refund status word.</param>
     /// <param name="expectedKind">The status as the message and the log line name it.</param>
@@ -304,6 +304,9 @@ public sealed class SquarePaymentGatewayRefundTests
         Assert.Equal(
             "Square: the refund of payment SYNTHPAYMENT0001 came back without a refund id, so it cannot be confirmed.",
             ex.Message);
+        var warning = Assert.Single(harness.Logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal("Square refund of payment SYNTHPAYMENT0001 was accepted without a refund id", warning.Message);
     }
 
     /// <summary>

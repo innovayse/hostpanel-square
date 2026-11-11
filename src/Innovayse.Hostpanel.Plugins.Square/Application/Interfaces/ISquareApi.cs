@@ -4,14 +4,12 @@ using Innovayse.Hostpanel.Plugins.Square.Domain;
 namespace Innovayse.Hostpanel.Plugins.Square.Application.Interfaces;
 
 /// <summary>
-/// The calls this plugin makes to Square. The application layer depends on this port, never on the HTTP
-/// client behind it.
+/// The calls this plugin makes to Square. The application layer depends on this port, never on the HTTP client.
 /// </summary>
 internal interface ISquareApi
 {
     /// <summary>
-    /// Creates a payment link. Square answers with the order it created and the hosted checkout page to send
-    /// the payer to.
+    /// Creates a payment link. Square answers with the order it created and the hosted checkout page for the payer.
     /// </summary>
     /// <param name="instruction">The payment to start.</param>
     /// <param name="currency">The currency to charge in.</param>

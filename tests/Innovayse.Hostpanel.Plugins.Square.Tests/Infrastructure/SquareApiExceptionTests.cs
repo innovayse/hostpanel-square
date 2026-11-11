@@ -1,14 +1,15 @@
 using System.Net;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Tests.Infrastructure;
 
 /// <summary>
-/// The exception of a failed call: what it says, and when it means that Square does not know an object.
+/// The exception of a failed call: what it says for each kind, and when it means that Square does not know an object.
 /// </summary>
 public sealed class SquareApiExceptionTests
 {
-    /// <summary>Only a 404 that carries the code NOT_FOUND means the object is unknown.</summary>
+    /// <summary>Only a refusal with a 404 that carries the code NOT_FOUND means the object is unknown.</summary>
     /// <param name="status">The HTTP status, or <see langword="null"/> for no response.</param>
     /// <param name="code">The error code.</param>
     /// <param name="expected">Whether the object is unknown.</param>
@@ -21,25 +22,56 @@ public sealed class SquareApiExceptionTests
     [InlineData(null, "NOT_FOUND", false)]
     public void IsNotFound_StatusAndCode_NeedsBoth(HttpStatusCode? status, string? code, bool expected)
     {
-        Assert.Equal(expected, new SquareApiException("get order", status, code).IsNotFound);
+        var ex = new SquareApiException("get order", SquareFailureKind.Refused, status, code);
+
+        Assert.Equal(expected, ex.IsNotFound);
     }
 
-    /// <summary>The message names the operation, the status and the code, and nothing else.</summary>
+    /// <summary>A refusal names the operation, the status and the code, and nothing else.</summary>
     [Fact]
-    public void Message_StatusAndCode_NamesTheOperationTheStatusAndTheCode()
+    public void Message_Refusal_NamesTheOperationTheStatusAndTheCode()
     {
-        var ex = new SquareApiException("get order", HttpStatusCode.TooManyRequests, "RATE_LIMITED");
+        var ex = new SquareApiException(
+            "get order", SquareFailureKind.Refused, HttpStatusCode.TooManyRequests, "RATE_LIMITED");
 
         Assert.Equal("Square get order failed: HTTP 429 RATE_LIMITED.", ex.Message);
     }
 
-    /// <summary>A failure with no response says so, and a missing code adds nothing.</summary>
+    /// <summary>A refusal without a code names the status alone.</summary>
     [Fact]
-    public void Message_NoResponseAndNoCode_SaysThereWasNoUsableResponse()
+    public void Message_RefusalWithoutACode_NamesTheStatusAlone()
     {
-        var ex = new SquareApiException("create refund", null, null);
+        var ex = new SquareApiException("get order", SquareFailureKind.Refused, HttpStatusCode.BadGateway);
 
-        Assert.Equal("Square create refund failed: no usable response.", ex.Message);
+        Assert.Equal("Square get order failed: HTTP 502.", ex.Message);
+    }
+
+    /// <summary>Every kind that is not a refusal says its own cause, and a status or code adds nothing to it.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="expected">The message.</param>
+    [Theory]
+    [InlineData(SquareFailureKind.Timeout, "Square create refund failed: timed out.")]
+    [InlineData(SquareFailureKind.Transport, "Square create refund failed: could not reach Square.")]
+    [InlineData(SquareFailureKind.Unreadable, "Square create refund failed: unreadable answer.")]
+    [InlineData(SquareFailureKind.TooLarge, "Square create refund failed: answer over the size limit.")]
+    [InlineData(
+        SquareFailureKind.ForeignAddress, "Square create refund failed: the checkout address is not Square's own.")]
+    [InlineData(SquareFailureKind.MissingOrderId, "Square create refund failed: the answer names no order.")]
+    public void Message_KindThatIsNotARefusal_SaysItsOwnCause(SquareFailureKind kind, string expected)
+    {
+        var ex = new SquareApiException("create refund", kind);
+
+        Assert.Equal(kind, ex.Kind);
+        Assert.Null(ex.Status);
+        Assert.Null(ex.Code);
+        Assert.Equal(expected, ex.Message);
+    }
+
+    /// <summary>A kind that is not defined is refused, so a new kind cannot go without a message.</summary>
+    [Fact]
+    public void Constructor_UndefinedKind_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SquareApiException("get order", (SquareFailureKind)0));
     }
 
     /// <summary>The inner exception of the cause is kept.</summary>
@@ -48,6 +80,8 @@ public sealed class SquareApiExceptionTests
     {
         var inner = new HttpRequestException("reset");
 
-        Assert.Same(inner, new SquareApiException("get order", null, null, inner).InnerException);
+        var ex = new SquareApiException("get order", SquareFailureKind.Transport, innerException: inner);
+
+        Assert.Same(inner, ex.InnerException);
     }
 }

@@ -3,21 +3,20 @@ using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.Square.Domain;
 
 /// <summary>
-/// A Square order as the plugin understands it, free of any wire format. A payment link creates one order and the
-/// payer pays it.
+/// A Square order as the plugin understands it, free of any wire format. A payment link creates one order and the payer
+/// pays it.
 /// </summary>
 /// <param name="Id">The Square order id; the gateway order id of this plugin.</param>
 /// <param name="State">The order state word exactly as Square wrote it, for example <c>COMPLETED</c>.</param>
 /// <param name="TenderPaymentIds">
-/// The payment id of each tender of the order, in order; an entry is <see langword="null"/> for a tender
-/// that names no payment.
+/// The payment id of each tender of the order, in order; <see langword="null"/> for a tender that names no payment.
 /// </param>
 internal sealed record SquareOrder(string? Id, string? State, IReadOnlyList<string?> TenderPaymentIds)
 {
     /// <summary>
     /// Gets the parsed state; a word the plugin does not act on reads as <see cref="SquareOrderState.Unknown"/>.
     /// </summary>
-    public SquareOrderState Kind => SquareWire.Parse(State, SquareOrderState.Unknown);
+    public SquareOrderState Kind => SquareWire.OrderState(State);
 
     /// <summary>
     /// Tells whether this answer is for the order that was asked about. Every use of an answer checks it first, so an

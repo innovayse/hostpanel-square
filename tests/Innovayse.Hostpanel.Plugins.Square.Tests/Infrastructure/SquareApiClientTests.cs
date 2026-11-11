@@ -6,6 +6,7 @@ using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Tests.Support;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Tests.Infrastructure;
 
@@ -17,13 +18,26 @@ public sealed class SquareApiClientTests
     /// <summary>The logger the client of the current test writes to.</summary>
     private readonly CapturingLogger<SquareApiClient> _logger = new();
 
+    /// <summary>The clock the client of the current test runs its timeout on.</summary>
+    private readonly FakeTimeProvider _time = new();
+
     /// <summary>Builds a client against a fake Square.</summary>
     /// <param name="handler">The fake Square.</param>
     /// <param name="mode">The mode of the client.</param>
     /// <returns>The client.</returns>
     private SquareApiClient CreateClient(HttpMessageHandler handler, SquareMode mode = SquareMode.Sandbox)
     {
-        return new SquareApiClient(new HttpClient(handler), mode, GatewayHarness.SandboxToken, _logger);
+        return new SquareApiClient(new HttpClient(handler), mode, GatewayHarness.SandboxToken, _logger, _time);
+    }
+
+    /// <summary>Builds a JSON order answer of exactly the given size in bytes.</summary>
+    /// <param name="bytes">The size of the answer.</param>
+    /// <returns>The answer text; the order id is the padding.</returns>
+    private static string OrderOfSize(int bytes)
+    {
+        const string head = "{\"order\":{\"state\":\"OPEN\",\"id\":\"";
+        const string tail = "\"}}";
+        return head + new string('a', bytes - head.Length - tail.Length) + tail;
     }
 
     /// <summary>Every call carries the token as a bearer token, pins the API version and asks for JSON.</summary>
@@ -156,6 +170,7 @@ public sealed class SquareApiClientTests
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => CreateClient(handler).GetPaymentAsync(SquareSamples.PaymentId, CancellationToken.None));
 
+        Assert.Equal(SquareFailureKind.Unreadable, ex.Kind);
         Assert.Null(ex.Status);
     }
 
@@ -239,6 +254,7 @@ public sealed class SquareApiClientTests
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
 
+        Assert.Equal(SquareFailureKind.Refused, ex.Kind);
         Assert.Equal(HttpStatusCode.Unauthorized, ex.Status);
         Assert.Equal("UNAUTHORIZED", ex.Code);
         Assert.Equal("Square get order failed: HTTP 401 UNAUTHORIZED.", ex.Message);
@@ -301,6 +317,7 @@ public sealed class SquareApiClientTests
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
 
+        Assert.Equal(SquareFailureKind.Refused, ex.Kind);
         Assert.Equal(HttpStatusCode.BadGateway, ex.Status);
         Assert.Null(ex.Code);
     }
@@ -323,102 +340,143 @@ public sealed class SquareApiClientTests
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
 
+        Assert.Equal(SquareFailureKind.Unreadable, ex.Kind);
         Assert.Null(ex.Status);
+        Assert.Equal("Square get order failed: Unreadable", Assert.Single(_logger.Entries).Message);
     }
 
-    /// <summary>An answer over one mebibyte is refused before it is read whole.</summary>
+    /// <summary>An answer that announces more than one mebibyte is refused before any of it is read.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task GetOrderAsync_AnswerOverOneMebibyte_ThrowsAndLogsTheFailure()
+    public async Task GetOrderAsync_AnswerAnnouncingOverOneMebibyte_ThrowsTooLargeAndLogsIt()
     {
         var handler = new FakeHttpMessageHandler();
-        var body = "{\"order\":{\"id\":\"" + new string('a', 1024 * 1024) + "\"}}";
-        handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, body);
+        handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, OrderOfSize(1024 * 1024 + 1));
 
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
 
+        Assert.Equal(SquareFailureKind.TooLarge, ex.Kind);
         Assert.Null(ex.Status);
+        Assert.Equal("Square get order failed: answer over the size limit.", ex.Message);
         var warning = Assert.Single(_logger.Entries);
-        Assert.Equal("Square get order could not reach Square: HttpRequestException", warning.Message);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal("Square get order failed: TooLarge", warning.Message);
     }
 
-    /// <summary>An answer of exactly one mebibyte is still read.</summary>
+    /// <summary>
+    /// An answer of unknown length (chunked) that runs over one mebibyte is stopped at the bound while it is read, and
+    /// the failure is the size, not a broken connection.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderAsync_ChunkedAnswerOverOneMebibyte_ThrowsTooLargeAndLogsIt()
+    {
+        var content = new UnknownLengthContent(OrderOfSize(1024 * 1024 + 1));
+        var client = CreateClient(new ContentHttpMessageHandler(content));
+
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
+            () => client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
+
+        Assert.Null(content.Headers.ContentLength);
+        Assert.Equal(SquareFailureKind.TooLarge, ex.Kind);
+        var warning = Assert.Single(_logger.Entries);
+        Assert.Equal("Square get order failed: TooLarge", warning.Message);
+    }
+
+    /// <summary>An answer of unknown length that is exactly one mebibyte is still read.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderAsync_ChunkedAnswerOfExactlyOneMebibyte_IsRead()
+    {
+        var content = new UnknownLengthContent(OrderOfSize(1024 * 1024));
+        var client = CreateClient(new ContentHttpMessageHandler(content));
+
+        var order = await client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal("OPEN", order.State);
+        Assert.Empty(_logger.Entries);
+    }
+
+    /// <summary>An answer of exactly one mebibyte that announces its length is still read.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
     public async Task GetOrderAsync_AnswerOfExactlyOneMebibyte_IsRead()
     {
         var handler = new FakeHttpMessageHandler();
-        const string head = "{\"order\":{\"state\":\"OPEN\",\"id\":\"";
-        const string tail = "\"}}";
-        var padding = new string('a', 1024 * 1024 - head.Length - tail.Length);
-        handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, head + padding + tail);
+        handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, OrderOfSize(1024 * 1024));
 
         var order = await CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
 
         Assert.Equal("OPEN", order.State);
-        Assert.Equal(padding.Length, order.Id?.Length);
         Assert.Empty(_logger.Entries);
     }
 
     /// <summary>
-    /// A broken connection is raised as a failure with no status, and the warning names the kind of failure.
+    /// A broken connection is raised as a transport failure with no status, and the warning names that kind.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task GetOrderAsync_BrokenConnection_RaisesWithoutAStatusAndLogsTheKind()
+    public async Task GetOrderAsync_BrokenConnection_RaisesATransportFailureAndLogsTheKind()
     {
         var handler = new ThrowingHttpMessageHandler(() => new HttpRequestException("connection reset"));
 
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
 
+        Assert.Equal(SquareFailureKind.Transport, ex.Kind);
         Assert.Null(ex.Status);
-        Assert.Equal("Square get order failed: no usable response.", ex.Message);
+        Assert.Equal("Square get order failed: could not reach Square.", ex.Message);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal("Square get order could not reach Square: HttpRequestException", warning.Message);
+        Assert.Equal("Square get order failed: Transport", warning.Message);
     }
 
     /// <summary>
-    /// A timeout, when the caller did not cancel, is raised as a failure with no status and is logged.
+    /// A connection that gives no headers runs into the timeout on the injected clock: not a moment before the time is
+    /// up, a timeout failure with no status, logged, when it is.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task GetOrderAsync_TimeoutWithoutACallerCancellation_RaisesWithoutAStatusAndLogsIt()
+    public async Task GetOrderAsync_NoHeadersWithinTheTimeout_RaisesATimeoutAndLogsIt()
     {
-        var handler = new ThrowingHttpMessageHandler(() => new TaskCanceledException("timed out"));
+        var call = CreateClient(new HangingHttpMessageHandler())
+            .GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
 
-        var ex = await Assert.ThrowsAsync<SquareApiException>(
-            () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
+        _time.Advance(SquareApiClient.RequestTimeout - TimeSpan.FromSeconds(1));
+        Assert.False(call.IsCompleted);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var ex = await Assert.ThrowsAsync<SquareApiException>(() => call);
 
+        Assert.Equal(SquareFailureKind.Timeout, ex.Kind);
         Assert.Null(ex.Status);
+        Assert.Equal("Square get order failed: timed out.", ex.Message);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal("Square get order timed out", warning.Message);
+        Assert.Equal("Square get order failed: Timeout", warning.Message);
     }
 
     /// <summary>
-    /// An answer whose body stalls after the headers runs into the timeout, which is raised as a failure with no
-    /// status and logged, the same as a timeout before the headers.
+    /// An answer whose body stalls after the headers runs into the same timeout, and the response, with its connection,
+    /// is disposed when the call gives up.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task GetOrderAsync_BodyStallsAfterTheHeaders_TimesOutWithoutAStatusAndLogsIt()
+    public async Task GetOrderAsync_BodyStallsAfterTheHeaders_TimesOutAndDisposesTheResponse()
     {
-        var client = new SquareApiClient(
-            new HttpClient(new StalledBodyHttpMessageHandler()),
-            SquareMode.Sandbox,
-            GatewayHarness.SandboxToken,
-            _logger,
-            TimeSpan.FromMilliseconds(200));
+        var content = new StalledContent();
+        var call = CreateClient(new ContentHttpMessageHandler(content))
+            .GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
 
-        var ex = await Assert.ThrowsAsync<SquareApiException>(
-            () => client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
+        Assert.False(content.IsDisposed);
+        _time.Advance(SquareApiClient.RequestTimeout);
+        var ex = await Assert.ThrowsAsync<SquareApiException>(() => call);
 
+        Assert.Equal(SquareFailureKind.Timeout, ex.Kind);
         Assert.Null(ex.Status);
+        Assert.True(content.IsDisposed);
         var warning = Assert.Single(_logger.Entries);
-        Assert.Equal("Square get order timed out", warning.Message);
+        Assert.Equal("Square get order failed: Timeout", warning.Message);
     }
 
     /// <summary>
@@ -443,7 +501,8 @@ public sealed class SquareApiClientTests
     public void Constructor_BlankToken_Throws()
     {
         Assert.Throws<ArgumentException>(
-            () => new SquareApiClient(new HttpClient(new FakeHttpMessageHandler()), SquareMode.Sandbox, " ", _logger));
+            () => new SquareApiClient(
+                new HttpClient(new FakeHttpMessageHandler()), SquareMode.Sandbox, " ", _logger, _time));
     }
 
     /// <summary>A client cannot be built for a mode that is not defined.</summary>
@@ -452,6 +511,10 @@ public sealed class SquareApiClientTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(
             () => new SquareApiClient(
-                new HttpClient(new FakeHttpMessageHandler()), (SquareMode)0, GatewayHarness.SandboxToken, _logger));
+                new HttpClient(new FakeHttpMessageHandler()),
+                (SquareMode)0,
+                GatewayHarness.SandboxToken,
+                _logger,
+                _time));
     }
 }

@@ -1,5 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Payment;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
@@ -196,31 +197,59 @@ public sealed class SquarePaymentGatewayCreateTests
     }
 
     /// <summary>
-    /// A checkout page that is not Square's own, is of the other mode, is not https or is missing is never
-    /// handed to the host, and neither is an answer without an order.
+    /// A checkout page that is not Square's own, is of the other mode, is not https or is missing is never handed to
+    /// the host: the failure says the address is not Square's, and neither the message nor the log repeats it.
     /// </summary>
-    /// <param name="orderId">The order id of the answer, or <see langword="null"/> for none.</param>
     /// <param name="url">The checkout address of the answer, or <see langword="null"/> for none.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData(SquareSamples.OrderId, "https://evil.example.test/u/abc")]
-    [InlineData(SquareSamples.OrderId, "http://sandbox.square.link/u/abc")]
-    [InlineData(SquareSamples.OrderId, "https://square.link/u/abc")]
-    [InlineData(SquareSamples.OrderId, "https://connect.squareup.com/v2/checkout?c=1")]
-    [InlineData(SquareSamples.OrderId, null)]
-    [InlineData(null, SquareSamples.CheckoutUrl)]
-    [InlineData("", SquareSamples.CheckoutUrl)]
-    public async Task CreatePaymentAsync_AnswerNotSquaresOwnForTheMode_Throws(string? orderId, string? url)
+    [InlineData("https://evil.example.test/u/abc")]
+    [InlineData("http://sandbox.square.link/u/abc")]
+    [InlineData("https://square.link/u/abc")]
+    [InlineData("https://connect.squareup.com/v2/checkout?c=1")]
+    [InlineData(null)]
+    public async Task CreatePaymentAsync_AddressNotSquaresOwnForTheMode_ThrowsAForeignAddress(string? url)
     {
         var harness = new GatewayHarness();
         harness.Handler.Reply(
             HttpMethod.Post,
             SquareSamples.PaymentLinksPath,
             HttpStatusCode.OK,
-            SquareSamples.PaymentLink(orderId, url));
+            SquareSamples.PaymentLink(SquareSamples.OrderId, url));
 
-        await Assert.ThrowsAsync<SquareApiException>(
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None));
+
+        Assert.Equal(SquareFailureKind.ForeignAddress, ex.Kind);
+        Assert.Equal("Square create payment link failed: the checkout address is not Square's own.", ex.Message);
+        Assert.All(
+            harness.Logger.Entries.Select(e => e.Message).Append(ex.ToString()),
+            text => Assert.DoesNotContain(url ?? "<none>", text, StringComparison.Ordinal));
+    }
+
+    /// <summary>An answer without an order id is never handed to the host, and the failure says so.</summary>
+    /// <param name="orderId">The order id of the answer, <see langword="null"/> or empty.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task CreatePaymentAsync_AnswerWithoutAnOrderId_ThrowsAMissingOrderId(string? orderId)
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Post,
+            SquareSamples.PaymentLinksPath,
+            HttpStatusCode.OK,
+            SquareSamples.PaymentLink(orderId, SquareSamples.CheckoutUrl));
+
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
+            () => harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None));
+
+        Assert.Equal(SquareFailureKind.MissingOrderId, ex.Kind);
+        Assert.Equal("Square create payment link failed: the answer names no order.", ex.Message);
+        Assert.All(
+            harness.Logger.Entries,
+            e => Assert.DoesNotContain(SquareSamples.CheckoutUrl, e.Message, StringComparison.Ordinal));
     }
 
     /// <summary>
