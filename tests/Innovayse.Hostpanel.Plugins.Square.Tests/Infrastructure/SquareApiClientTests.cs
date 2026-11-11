@@ -343,6 +343,24 @@ public sealed class SquareApiClientTests
         Assert.Equal("Square get order could not reach Square: HttpRequestException", warning.Message);
     }
 
+    /// <summary>An answer of exactly one mebibyte is still read.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderAsync_AnswerOfExactlyOneMebibyte_IsRead()
+    {
+        var handler = new FakeHttpMessageHandler();
+        const string head = "{\"order\":{\"state\":\"OPEN\",\"id\":\"";
+        const string tail = "\"}}";
+        var padding = new string('a', 1024 * 1024 - head.Length - tail.Length);
+        handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, head + padding + tail);
+
+        var order = await CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal("OPEN", order.State);
+        Assert.Equal(padding.Length, order.Id?.Length);
+        Assert.Empty(_logger.Entries);
+    }
+
     /// <summary>
     /// A broken connection is raised as a failure with no status, and the warning names the kind of failure.
     /// </summary>
@@ -377,6 +395,29 @@ public sealed class SquareApiClientTests
         Assert.Null(ex.Status);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal("Square get order timed out", warning.Message);
+    }
+
+    /// <summary>
+    /// An answer whose body stalls after the headers runs into the timeout, which is raised as a failure with no
+    /// status and logged, the same as a timeout before the headers.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderAsync_BodyStallsAfterTheHeaders_TimesOutWithoutAStatusAndLogsIt()
+    {
+        var client = new SquareApiClient(
+            new HttpClient(new StalledBodyHttpMessageHandler()),
+            SquareMode.Sandbox,
+            GatewayHarness.SandboxToken,
+            _logger,
+            TimeSpan.FromMilliseconds(200));
+
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
+            () => client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
+
+        Assert.Null(ex.Status);
+        var warning = Assert.Single(_logger.Entries);
         Assert.Equal("Square get order timed out", warning.Message);
     }
 

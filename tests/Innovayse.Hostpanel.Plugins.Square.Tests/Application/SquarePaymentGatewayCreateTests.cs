@@ -232,8 +232,10 @@ public sealed class SquarePaymentGatewayCreateTests
     {
         var harness = new GatewayHarness();
         harness.Handler.Reply(
-            HttpMethod.Post, SquareSamples.PaymentLinksPath, HttpStatusCode.BadRequest, SquareSamples.Error(
-                "INVALID_VALUE"));
+            HttpMethod.Post,
+            SquareSamples.PaymentLinksPath,
+            HttpStatusCode.BadRequest,
+            SquareSamples.Error("INVALID_VALUE"));
 
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None));

@@ -10,8 +10,8 @@ namespace Innovayse.Hostpanel.Plugins.Square.Application.Interfaces;
 internal interface ISquareApi
 {
     /// <summary>
-    /// Creates a payment link. Square answers with the order it created and the hosted checkout page to send the payer
-    /// to.
+    /// Creates a payment link. Square answers with the order it created and the hosted checkout page to send
+    /// the payer to.
     /// </summary>
     /// <param name="instruction">The payment to start.</param>
     /// <param name="currency">The currency to charge in.</param>

@@ -43,8 +43,8 @@ internal sealed class SquareApiClient : ISquareApi
     /// <summary>The most bytes of an answer that are read; every answer this plugin expects is far smaller.</summary>
     private const long MaxResponseBytes = 1024 * 1024;
 
-    /// <summary>The longest one call to Square may take before it counts as a transport failure.</summary>
-    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>The longest one call to Square may take unless the caller names another time.</summary>
+    private static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>How the JSON answers of Square are read: property names are given on the wire records.</summary>
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
@@ -63,12 +63,17 @@ internal sealed class SquareApiClient : ISquareApi
     /// <summary>Structured logger; the token and bodies are never logged.</summary>
     private readonly ILogger _logger;
 
+    /// <summary>The longest one call may take before it counts as a transport failure.</summary>
+    private readonly TimeSpan _requestTimeout;
+
     /// <summary>Initializes the client.</summary>
     /// <param name="http">HTTP client used for every call.</param>
     /// <param name="mode">The mode, which decides the host.</param>
     /// <param name="accessToken">The Square access token of the mode.</param>
     /// <param name="logger">Structured logger.</param>
-    public SquareApiClient(HttpClient http, SquareMode mode, string accessToken, ILogger logger)
+    /// <param name="requestTimeout">The longest one call may take; 30 seconds when <see langword="null"/>.</param>
+    public SquareApiClient(
+        HttpClient http, SquareMode mode, string accessToken, ILogger logger, TimeSpan? requestTimeout = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(accessToken);
 
@@ -76,6 +81,7 @@ internal sealed class SquareApiClient : ISquareApi
         _baseAddress = SquareEndpoints.BaseAddress(mode);
         _accessToken = accessToken;
         _logger = logger;
+        _requestTimeout = requestTimeout ?? DefaultRequestTimeout;
     }
 
     /// <inheritdoc/>
@@ -172,8 +178,8 @@ internal sealed class SquareApiClient : ISquareApi
     /// <param name="ct">Cancellation token of the caller; a cancellation the caller asked for stays one.</param>
     /// <returns>The response body text.</returns>
     /// <exception cref="SquareApiException">
-    /// Square answered with a failure status, answered with more than the bounded size, or could not be reached
-    /// in time.
+    /// Square answered with a failure status, answered with more than the bounded size, or could not be
+    /// reached in time.
     /// </exception>
     private async Task<string> SendAsync(
         HttpMethod method, string path, string operation, string? jsonBody, CancellationToken ct)
@@ -188,7 +194,7 @@ internal sealed class SquareApiClient : ISquareApi
         }
 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(RequestTimeout);
+        timeout.CancelAfter(_requestTimeout);
         try
         {
             // The headers only, so the bound below applies before the HTTP stack buffers the whole answer.

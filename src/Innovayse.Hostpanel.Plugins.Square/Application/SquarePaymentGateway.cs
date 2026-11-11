@@ -114,8 +114,8 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// Square does not know the order in this mode, but does in the other mode, or a setting of the mode is missing.
     /// </exception>
     /// <exception cref="SquareApiException">
-    /// Square refused the call, or the look in the other mode, for a reason other than a missing order, or could not be
-    /// reached.
+    /// Square refused the call, or the look in the other mode, for a reason other than a missing order, or
+    /// could not be reached.
     /// </exception>
     public async Task<GatewayPaymentStatus> GetStatusAsync(string gatewayOrderId, CancellationToken ct)
     {
@@ -146,16 +146,17 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// <param name="gatewayOrderId">The Square order id.</param>
     /// <param name="amountMinor">The amount in minor units.</param>
     /// <param name="ct">Cancellation token.</param>
-    /// <returns>Never returns normally.</returns>
-    /// <exception cref="NotSupportedException">
-    /// Always: the host calls <see cref="RefundAsync(RefundInstruction, CancellationToken)"/>, which carries the
-    /// refund id the idempotency key is made from, so this overload has no safe way to refund.
-    /// </exception>
+    /// <returns>
+    /// A task that is always faulted with a <see cref="NotSupportedException"/>: the host calls
+    /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/>, which carries the refund id the
+    /// idempotency key is made from, so this overload has no safe way to refund.
+    /// </returns>
     public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
     {
-        throw new NotSupportedException(
-            "Square refunds need the host's refund id as the idempotency key; "
-            + "use the overload that takes a RefundInstruction.");
+        return Task.FromException<string>(
+            new NotSupportedException(
+                "Square refunds need the host's refund id as the idempotency key; "
+                + "use the overload that takes a RefundInstruction."));
     }
 
     /// <inheritdoc/>
@@ -172,10 +173,11 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// The amount is not above zero or the earlier total is negative.
     /// </exception>
     /// <exception cref="InvalidOperationException">
-    /// The order is not proven paid, the refunded total cannot be read, or a refund the total covers cannot be found.
+    /// The order is not proven paid, the refunded total cannot be read, a refund the total covers cannot be found,
+    /// or Square did not accept the refund or answered it without an id.
     /// </exception>
     /// <exception cref="SquareApiException">
-    /// Square refused a call or could not be reached, or the refund did not happen.
+    /// Square refused a call or could not be reached.
     /// </exception>
     public async Task<string> RefundAsync(RefundInstruction instruction, CancellationToken ct)
     {
@@ -222,8 +224,12 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         {
             _logger.LogWarning(
                 "Square refund of payment {PaymentId} ended with status {Status}", settlement.PaymentId, refund.Kind);
-            throw new SquareApiException(
-                SquareOperations.CreateRefund, null, refund.Kind.ToString().ToUpperInvariant());
+            throw new InvalidOperationException(
+                refund.IsAccepted()
+                    ? $"Square: the refund of payment {settlement.PaymentId} came back without a refund id, "
+                        + "so it cannot be confirmed."
+                    : $"Square: the refund of payment {settlement.PaymentId} was not made, "
+                        + $"Square reports it as {refund.Kind}.");
         }
 
         return refund.Id;

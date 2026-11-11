@@ -9,8 +9,8 @@ namespace Innovayse.Hostpanel.Plugins.Square.Domain;
 /// <param name="Id">The Square order id; the gateway order id of this plugin.</param>
 /// <param name="State">The order state word exactly as Square wrote it, for example <c>COMPLETED</c>.</param>
 /// <param name="TenderPaymentIds">
-/// The payment id of each tender of the order, in order; an entry is <see langword="null"/> for a tender that names no
-/// payment.
+/// The payment id of each tender of the order, in order; an entry is <see langword="null"/> for a tender
+/// that names no payment.
 /// </param>
 internal sealed record SquareOrder(string? Id, string? State, IReadOnlyList<string?> TenderPaymentIds)
 {

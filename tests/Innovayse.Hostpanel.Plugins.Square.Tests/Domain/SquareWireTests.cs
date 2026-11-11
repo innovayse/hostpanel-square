@@ -6,15 +6,22 @@ namespace Innovayse.Hostpanel.Plugins.Square.Tests.Domain;
 /// <summary>Reading Square's upper-case status words.</summary>
 public sealed class SquareWireTests
 {
-    /// <summary>A word that names a member reads as that member, in any case.</summary>
+    /// <summary>The exact upper case word of a member reads as that member.</summary>
+    [Fact]
+    public void Parse_ExactUpperCaseWord_ReadsAsTheMember()
+    {
+        Assert.Equal(SquareOrderState.Completed, SquareWire.Parse("COMPLETED", SquareOrderState.Unknown));
+    }
+
+    /// <summary>A word in any other case is refused, because Square writes its words in upper case.</summary>
     /// <param name="raw">The word.</param>
     [Theory]
-    [InlineData("COMPLETED")]
     [InlineData("completed")]
     [InlineData("Completed")]
-    public void Parse_KnownWordInAnyCase_ReadsAsTheMember(string raw)
+    [InlineData("cOMPLETED")]
+    public void Parse_WordInAnotherCase_ReadsAsUnknown(string raw)
     {
-        Assert.Equal(SquareOrderState.Completed, SquareWire.Parse(raw, SquareOrderState.Unknown));
+        Assert.Equal(SquareOrderState.Unknown, SquareWire.Parse(raw, SquareOrderState.Unknown));
     }
 
     /// <summary>

@@ -44,7 +44,7 @@ public sealed class ReleaseMetadataTests
     public void License_Committed_IsInnovayseProprietaryInTheFileAndTheManifest()
     {
         using var manifest = JsonDocument.Parse(RepositoryFiles.ManifestText());
-        var licence = File.ReadAllText(RepositoryFiles.Path("LICENSE"));
+        var licence = File.ReadAllText(RepositoryFiles.FilePath("LICENSE"));
 
         Assert.Contains("proprietary property of Innovayse", licence, StringComparison.Ordinal);
         Assert.Equal("Proprietary", Text(manifest, "license"));
@@ -98,10 +98,9 @@ public sealed class ReleaseMetadataTests
         Assert.NotNull(documentation);
         Assert.StartsWith("https://", documentation, StringComparison.Ordinal);
         Assert.NotNull(support);
-        Assert.True(
-            support.StartsWith(
-                "https://", StringComparison.Ordinal) || support.StartsWith("mailto:", StringComparison.Ordinal),
-            "supportUrl must be an https address or a mailto address.");
+        var isHttps = support.StartsWith("https://", StringComparison.Ordinal);
+        var isMailto = support.StartsWith("mailto:", StringComparison.Ordinal);
+        Assert.True(isHttps || isMailto, "supportUrl must be an https address or a mailto address.");
     }
 
     /// <summary>
@@ -111,7 +110,7 @@ public sealed class ReleaseMetadataTests
     public void Changelog_Committed_HasReleaseNotesForTheManifestVersion()
     {
         using var manifest = JsonDocument.Parse(RepositoryFiles.ManifestText());
-        var lines = File.ReadAllLines(RepositoryFiles.Path("CHANGELOG.md"));
+        var lines = File.ReadAllLines(RepositoryFiles.FilePath("CHANGELOG.md"));
         var heading = "## [" + Text(manifest, "version") + "]";
 
         var start = Array.FindIndex(lines, line => line.StartsWith(heading, StringComparison.Ordinal));

@@ -25,8 +25,8 @@ internal sealed record SquareSettlement(
 {
     /// <summary>Builds the proof from the payment an order names.</summary>
     /// <param name="settlingPaymentId">
-    /// The payment the order names (<see cref="SquareOrder.SettlingPaymentId"/>), or <see langword="null"/> when it
-    /// names none.
+    /// The payment the order names (<see cref="SquareOrder.SettlingPaymentId"/>), or
+    /// <see langword="null"/> when it names none.
     /// </param>
     /// <param name="payment">The payment that was read, or <see langword="null"/> when none was.</param>
     /// <param name="orderId">The order id the host asked about.</param>

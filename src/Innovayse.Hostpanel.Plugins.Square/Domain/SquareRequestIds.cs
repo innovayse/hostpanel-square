@@ -11,11 +11,11 @@ internal static class SquareRequestIds
     private const char FieldSeparator = '\n';
 
     /// <summary>
-    /// Builds the key for creating a payment link. It is a digest of everything that goes into the link, so the same
-    /// request repeated after a timeout returns the first link, while a request with a changed amount, currency,
-    /// location, return address or description is a new key and never meets Square's refusal of a key reused for other
-    /// content. The whole digest is used and nothing is cut off, so two long order numbers that differ only at the end
-    /// cannot collide.
+    /// Builds the key for creating a payment link. It is a digest of everything that goes into the link, so the
+    /// same request repeated after a timeout returns the first link, while a request with a changed amount,
+    /// currency, location, return address or description is a new key and never meets Square's refusal of a key
+    /// reused for other content. The whole digest is used and nothing is cut off, so two long order numbers
+    /// that differ only at the end cannot collide.
     /// </summary>
     /// <param name="orderNumber">The host's order number.</param>
     /// <param name="amountMinor">The amount in minor units.</param>

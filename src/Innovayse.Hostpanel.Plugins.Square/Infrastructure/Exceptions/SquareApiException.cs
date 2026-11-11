@@ -37,8 +37,8 @@ internal sealed class SquareApiException : Exception
 
     /// <summary>
     /// Gets a value saying Square does not know the object that was asked for: HTTP 404 with the code
-    /// <c>NOT_FOUND</c>. A 404 without that code is something else (a wrong address, a gateway in between) and is not a
-    /// missing object.
+    /// <c>NOT_FOUND</c>. A 404 without that code is something else (a wrong address, a gateway in between)
+    /// and is not a missing object.
     /// </summary>
     public bool IsNotFound =>
         Status == HttpStatusCode.NotFound && string.Equals(Code, NotFoundCode, StringComparison.Ordinal);

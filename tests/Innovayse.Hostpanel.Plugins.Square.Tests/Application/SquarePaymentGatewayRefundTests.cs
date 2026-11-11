@@ -120,8 +120,10 @@ public sealed class SquarePaymentGatewayRefundTests
     {
         var harness = PaidHarness(refunded: 300, refundIds: ["OTHERREFUND", SquareSamples.RefundId]);
         harness.Handler.Reply(
-            HttpMethod.Get, "/v2/refunds/OTHERREFUND", HttpStatusCode.OK, SquareSamples.Refund(
-                "COMPLETED", "OTHERREFUND", "other-host-id"));
+            HttpMethod.Get,
+            "/v2/refunds/OTHERREFUND",
+            HttpStatusCode.OK,
+            SquareSamples.Refund("COMPLETED", "OTHERREFUND", "other-host-id"));
         harness.Handler.Reply(
             HttpMethod.Get, SquareSamples.RefundPath, HttpStatusCode.OK, SquareSamples.Refund("COMPLETED"));
 
@@ -182,8 +184,10 @@ public sealed class SquarePaymentGatewayRefundTests
     {
         var harness = PaidHarness(refunded: 300, refundIds: [SquareSamples.RefundId]);
         harness.Handler.Reply(
-            HttpMethod.Get, SquareSamples.RefundPath, HttpStatusCode.ServiceUnavailable, SquareSamples.Error(
-                "SERVICE_UNAVAILABLE"));
+            HttpMethod.Get,
+            SquareSamples.RefundPath,
+            HttpStatusCode.ServiceUnavailable,
+            SquareSamples.Error("SERVICE_UNAVAILABLE"));
 
         await Assert.ThrowsAsync<SquareApiException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
@@ -257,30 +261,49 @@ public sealed class SquarePaymentGatewayRefundTests
     }
 
     /// <summary>
-    /// A refund that is rejected, failed, of an unknown status or without an id is raised and its status is logged.
+    /// A refund that is rejected, failed or of an unknown status is raised with a message that says so, and its
+    /// status is logged.
     /// </summary>
     /// <param name="status">The refund status word.</param>
-    /// <param name="id">The refund id of the answer.</param>
-    /// <param name="expectedKind">The status as the log line names it.</param>
+    /// <param name="expectedKind">The status as the message and the log line name it.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Theory]
-    [InlineData("REJECTED", SquareSamples.RefundId, "Rejected")]
-    [InlineData("FAILED", SquareSamples.RefundId, "Failed")]
-    [InlineData("SOMETHING_NEW", SquareSamples.RefundId, "Unknown")]
-    [InlineData("PENDING", "", "Pending")]
-    public async Task RefundAsync_RefundThatDidNotHappen_IsRaisedAndLogged(
-        string status, string id, string expectedKind)
+    [InlineData("REJECTED", "Rejected")]
+    [InlineData("FAILED", "Failed")]
+    [InlineData("SOMETHING_NEW", "Unknown")]
+    public async Task RefundAsync_RefundNotAccepted_RaisesAMessageNamingTheStatusAndLogsIt(
+        string status, string expectedKind)
     {
         var harness = PaidHarness();
         harness.Handler.Reply(
-            HttpMethod.Post, SquareSamples.RefundsPath, HttpStatusCode.OK, SquareSamples.Refund(status, id));
+            HttpMethod.Post, SquareSamples.RefundsPath, HttpStatusCode.OK, SquareSamples.Refund(status));
 
-        await Assert.ThrowsAsync<SquareApiException>(
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
 
+        Assert.Equal(
+            $"Square: the refund of payment SYNTHPAYMENT0001 was not made, Square reports it as {expectedKind}.",
+            ex.Message);
         var warning = Assert.Single(harness.Logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.Equal($"Square refund of payment SYNTHPAYMENT0001 ended with status {expectedKind}", warning.Message);
+    }
+
+    /// <summary>An accepted refund that comes back without an id cannot be confirmed and is raised.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_AcceptedRefundWithoutAnId_RaisesAMessageSayingItCannotBeConfirmed()
+    {
+        var harness = PaidHarness();
+        harness.Handler.Reply(
+            HttpMethod.Post, SquareSamples.RefundsPath, HttpStatusCode.OK, SquareSamples.Refund("PENDING", ""));
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
+
+        Assert.Equal(
+            "Square: the refund of payment SYNTHPAYMENT0001 came back without a refund id, so it cannot be confirmed.",
+            ex.Message);
     }
 
     /// <summary>
@@ -292,8 +315,10 @@ public sealed class SquarePaymentGatewayRefundTests
     {
         var harness = PaidHarness();
         harness.Handler.Reply(
-            HttpMethod.Post, SquareSamples.RefundsPath, HttpStatusCode.BadRequest, SquareSamples.Error(
-                "REFUND_AMOUNT_INVALID"));
+            HttpMethod.Post,
+            SquareSamples.RefundsPath,
+            HttpStatusCode.BadRequest,
+            SquareSamples.Error("REFUND_AMOUNT_INVALID"));
 
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
@@ -336,13 +361,15 @@ public sealed class SquarePaymentGatewayRefundTests
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task RefundAsync_WithoutARefundId_IsNotSupportedAndSendsNothing()
+    public async Task RefundAsync_WithoutARefundId_ReturnsAFaultedTaskAndSendsNothing()
     {
         var harness = new GatewayHarness();
 
-        await Assert.ThrowsAsync<NotSupportedException>(
-            () => harness.Gateway.RefundAsync(SquareSamples.OrderId, 300, CancellationToken.None));
+        var task = harness.Gateway.RefundAsync(SquareSamples.OrderId, 300, CancellationToken.None);
 
+        Assert.True(task.IsFaulted);
+        var ex = await Assert.ThrowsAsync<NotSupportedException>(() => task);
+        Assert.Contains("RefundInstruction", ex.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);
     }
 }

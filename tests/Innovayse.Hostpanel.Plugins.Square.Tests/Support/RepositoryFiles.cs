@@ -25,7 +25,7 @@ internal static class RepositoryFiles
     /// <summary>Builds the path of a file or folder under the repository root.</summary>
     /// <param name="parts">The path segments below the root.</param>
     /// <returns>The full path.</returns>
-    public static string Path(params string[] parts)
+    public static string FilePath(params string[] parts)
     {
         return System.IO.Path.Combine([Root(), .. parts]);
     }
@@ -35,7 +35,7 @@ internal static class RepositoryFiles
     /// <returns>The full path.</returns>
     public static string Plugin(params string[] parts)
     {
-        return Path(["src", "Innovayse.Hostpanel.Plugins.Square", .. parts]);
+        return FilePath(["src", "Innovayse.Hostpanel.Plugins.Square", .. parts]);
     }
 
     /// <summary>Reads the manifest as committed.</summary>

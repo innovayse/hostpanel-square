@@ -102,14 +102,14 @@ public sealed partial class PluginListingTests
     [Fact]
     public void Screenshots_Folder_HoldsTheCoverAndListingSizedImagesWithSources()
     {
-        var files = Directory.GetFiles(RepositoryFiles.Path("screenshots"), "*.webp");
+        var files = Directory.GetFiles(RepositoryFiles.FilePath("screenshots"), "*.webp");
 
         Assert.InRange(files.Length, 2, MaxScreenshots);
         Assert.Contains(files, file => Path.GetFileName(file) == CoverFile);
         foreach (var file in files)
         {
             AssertListingImage(file);
-            var source = RepositoryFiles.Path("design", Path.GetFileNameWithoutExtension(file) + ".svg");
+            var source = RepositoryFiles.FilePath("design", Path.GetFileNameWithoutExtension(file) + ".svg");
             Assert.True(File.Exists(source), file + " needs its SVG source");
             Assert.Contains("<svg", File.ReadAllText(source), StringComparison.Ordinal);
         }
