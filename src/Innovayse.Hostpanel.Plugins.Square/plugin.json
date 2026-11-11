@@ -1,0 +1,124 @@
+{
+  "manifestVersion": 2,
+  "id": "square",
+  "name": "Square",
+  "version": "1.0.0",
+  "author": "Innovayse",
+  "description": "Payments through Square's hosted checkout page with cards and the other methods enabled on the Square account, with refunds.",
+  "type": "Payment",
+  "category": "Payment Gateways",
+  "color": "#000000",
+  "tags": ["payments", "checkout", "square", "cards", "refunds"],
+  "icon": "assets/icon.svg",
+  "entryPoint": "Innovayse.Hostpanel.Plugins.Square.Application.SquarePaymentGateway",
+  "sdkVersion": "1.0",
+  "license": "Proprietary",
+  "minHostVersion": "0.4.0",
+  "permissions": [],
+  "documentationUrl": "https://github.com/innovayse/hostpanel-square#readme",
+  "supportUrl": "https://github.com/innovayse/hostpanel-square/issues",
+  "showInIntegrations": true,
+  "integrationsCategory": "Payment Gateways",
+  "settings": [
+    {
+      "key": "mode",
+      "label": "setting.mode",
+      "type": "select",
+      "required": true,
+      "default": "sandbox",
+      "description": "setting.mode.help",
+      "options": [
+        { "value": "sandbox", "label": "Sandbox (no real money)" },
+        { "value": "production", "label": "Production (real money)" }
+      ]
+    },
+    {
+      "key": "sandbox_access_token",
+      "label": "setting.sandboxAccessToken",
+      "type": "secret",
+      "required": false,
+      "description": "setting.sandboxAccessToken.help"
+    },
+    {
+      "key": "sandbox_location_id",
+      "label": "setting.sandboxLocationId",
+      "type": "text",
+      "required": false,
+      "description": "setting.sandboxLocationId.help"
+    },
+    {
+      "key": "production_access_token",
+      "label": "setting.productionAccessToken",
+      "type": "secret",
+      "required": false,
+      "description": "setting.productionAccessToken.help"
+    },
+    {
+      "key": "production_location_id",
+      "label": "setting.productionLocationId",
+      "type": "text",
+      "required": false,
+      "description": "setting.productionLocationId.help"
+    },
+    {
+      "key": "currency",
+      "label": "setting.currency",
+      "type": "select",
+      "required": true,
+      "default": "USD",
+      "description": "setting.currency.help",
+      "options": [
+        { "value": "AUD", "label": "AUD" },
+        { "value": "CAD", "label": "CAD" },
+        { "value": "EUR", "label": "EUR" },
+        { "value": "GBP", "label": "GBP" },
+        { "value": "JPY", "label": "JPY" },
+        { "value": "USD", "label": "USD" }
+      ]
+    }
+  ],
+  "locales": {
+    "en": {
+      "setting.mode": "Mode",
+      "setting.mode.help": "Sandbox uses the sandbox access token and location and moves no money. Switch to Production only when the production access token and location are saved.",
+      "setting.sandboxAccessToken": "Sandbox access token",
+      "setting.sandboxAccessToken.help": "The sandbox access token from the Square Developer Dashboard. Used while the mode is Sandbox.",
+      "setting.sandboxLocationId": "Sandbox location ID",
+      "setting.sandboxLocationId.help": "The ID of the sandbox location payments are taken at. Used while the mode is Sandbox.",
+      "setting.productionAccessToken": "Production access token",
+      "setting.productionAccessToken.help": "The production access token from the Square Developer Dashboard. Used while the mode is Production.",
+      "setting.productionLocationId": "Production location ID",
+      "setting.productionLocationId.help": "The ID of the production location payments are taken at. Used while the mode is Production.",
+      "setting.currency": "Currency",
+      "setting.currency.help": "The one currency this plugin charges in; it must be the currency of the Square account. Invoices in any other currency are not offered Square."
+    },
+    "ru": {
+      "setting.mode": "Режим",
+      "setting.mode.help": "Режим Sandbox использует тестовый токен доступа и локацию и не двигает деньги. Переключайтесь на Production только после сохранения боевого токена и локации.",
+      "setting.sandboxAccessToken": "Тестовый токен доступа",
+      "setting.sandboxAccessToken.help": "Тестовый токен доступа из Square Developer Dashboard. Используется в режиме Sandbox.",
+      "setting.sandboxLocationId": "ID тестовой локации",
+      "setting.sandboxLocationId.help": "ID тестовой локации, в которой принимаются платежи. Используется в режиме Sandbox.",
+      "setting.productionAccessToken": "Боевой токен доступа",
+      "setting.productionAccessToken.help": "Боевой токен доступа из Square Developer Dashboard. Используется в режиме Production.",
+      "setting.productionLocationId": "ID боевой локации",
+      "setting.productionLocationId.help": "ID боевой локации, в которой принимаются платежи. Используется в режиме Production.",
+      "setting.currency": "Валюта",
+      "setting.currency.help": "Единственная валюта, в которой плагин принимает платежи; она должна совпадать с валютой аккаунта Square. Счета в другой валюте не получают Square."
+    },
+    "hy": {
+      "setting.mode": "Ռեժիմ",
+      "setting.mode.help": "Sandbox ռեժիմը օգտագործում է փորձնական մուտքի թոքենը և լոկացիան և գումար չի տեղափոխում։ Production անցեք միայն իրական թոքենն ու լոկացիան պահելուց հետո։",
+      "setting.sandboxAccessToken": "Փորձնական մուտքի թոքեն",
+      "setting.sandboxAccessToken.help": "Square Developer Dashboard-ի փորձնական մուտքի թոքենը։ Օգտագործվում է Sandbox ռեժիմում։",
+      "setting.sandboxLocationId": "Փորձնական լոկացիայի ID",
+      "setting.sandboxLocationId.help": "Այն փորձնական լոկացիայի ID-ն, որտեղ վճարումներն ընդունվում են։ Օգտագործվում է Sandbox ռեժիմում։",
+      "setting.productionAccessToken": "Իրական մուտքի թոքեն",
+      "setting.productionAccessToken.help": "Square Developer Dashboard-ի իրական մուտքի թոքենը։ Օգտագործվում է Production ռեժիմում։",
+      "setting.productionLocationId": "Իրական լոկացիայի ID",
+      "setting.productionLocationId.help": "Այն իրական լոկացիայի ID-ն, որտեղ վճարումներն ընդունվում են։ Օգտագործվում է Production ռեժիմում։",
+      "setting.currency": "Արժույթ",
+      "setting.currency.help": "Միակ արժույթը, որով plugin-ը վճարում է ընդունում․ այն պետք է համընկնի Square հաշվի արժույթի հետ։ Այլ արժույթով հաշիվներին Square չի առաջարկվում։"
+    }
+  }
+}
