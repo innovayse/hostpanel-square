@@ -47,18 +47,21 @@ public sealed class SquareApiExceptionTests
     }
 
     /// <summary>Every kind that is not a refusal says its own cause, and a status or code adds nothing to it.</summary>
-    /// <param name="kind">The kind.</param>
+    /// <param name="kindName">The name of the kind; the enum is internal, so a public test takes its name.</param>
     /// <param name="expected">The message.</param>
     [Theory]
-    [InlineData(SquareFailureKind.Timeout, "Square create refund failed: timed out.")]
-    [InlineData(SquareFailureKind.Transport, "Square create refund failed: could not reach Square.")]
-    [InlineData(SquareFailureKind.Unreadable, "Square create refund failed: unreadable answer.")]
-    [InlineData(SquareFailureKind.TooLarge, "Square create refund failed: answer over the size limit.")]
+    [InlineData(nameof(SquareFailureKind.Timeout), "Square create refund failed: timed out.")]
+    [InlineData(nameof(SquareFailureKind.Transport), "Square create refund failed: could not reach Square.")]
+    [InlineData(nameof(SquareFailureKind.Unreadable), "Square create refund failed: unreadable answer.")]
+    [InlineData(nameof(SquareFailureKind.TooLarge), "Square create refund failed: answer over the size limit.")]
     [InlineData(
-        SquareFailureKind.ForeignAddress, "Square create refund failed: the checkout address is not Square's own.")]
-    [InlineData(SquareFailureKind.MissingOrderId, "Square create refund failed: the answer names no order.")]
-    public void Message_KindThatIsNotARefusal_SaysItsOwnCause(SquareFailureKind kind, string expected)
+        nameof(SquareFailureKind.ForeignAddress),
+        "Square create refund failed: the checkout address is not Square's own.")]
+    [InlineData(nameof(SquareFailureKind.MissingOrderId), "Square create refund failed: the answer names no order.")]
+    public void Message_KindThatIsNotARefusal_SaysItsOwnCause(string kindName, string expected)
     {
+        var kind = Enum.Parse<SquareFailureKind>(kindName);
+
         var ex = new SquareApiException("create refund", kind);
 
         Assert.Equal(kind, ex.Kind);
