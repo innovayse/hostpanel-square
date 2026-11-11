@@ -196,7 +196,7 @@ internal sealed class SquareApiClient : ISquareApi
                 request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
 
             // An answer over the bound makes the buffering throw an HttpRequestException, handled below.
-            await response.Content.LoadIntoBufferAsync(MaxResponseBytes, timeout.Token);
+            await response.Content.LoadIntoBufferAsync(MaxResponseBytes).WaitAsync(timeout.Token);
             var text = await response.Content.ReadAsStringAsync(timeout.Token);
             if (response.IsSuccessStatusCode)
             {
