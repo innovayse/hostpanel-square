@@ -11,13 +11,6 @@ public sealed class SquareSettlementTests
     /// <summary>The payment that settles the order in the tests.</summary>
     private const string PaymentId = "P1";
 
-    /// <summary>Builds a completed order paid by the sample payment.</summary>
-    /// <returns>The order.</returns>
-    private static SquareOrder PaidOrder()
-    {
-        return new SquareOrder(OrderId, "COMPLETED", [PaymentId]);
-    }
-
     /// <summary>Builds a payment that settles the sample order, with the given parts replaced.</summary>
     /// <param name="status">The status word.</param>
     /// <param name="amount">The amount.</param>
@@ -27,14 +20,16 @@ public sealed class SquareSettlementTests
     private static SquarePayment Payment(
         string status = "COMPLETED", long? amount = 1050, string id = PaymentId, string orderId = OrderId)
     {
-        return new SquarePayment(id, status, orderId, new SquareMoney(amount, "USD"), null);
+        return new SquarePayment(id, status, orderId, new SquareMoney(amount, "USD"), null, ["R1"]);
     }
 
-    /// <summary>A completed order, a completed payment of that order and a positive amount in a known currency are proof of payment.</summary>
+    /// <summary>
+    /// A named payment that is completed, of that order, with a positive amount in a known currency is proof.
+    /// </summary>
     [Fact]
-    public void TryCreate_BuildsTheProofWhenEverythingChecksOut()
+    public void TryCreate_EverythingChecksOut_BuildsTheProof()
     {
-        var settlement = SquareSettlement.TryCreate(PaidOrder(), Payment(), OrderId);
+        var settlement = SquareSettlement.TryCreate(PaymentId, Payment(), OrderId);
 
         Assert.NotNull(settlement);
         Assert.Equal(PaymentId, settlement.PaymentId);
@@ -42,6 +37,7 @@ public sealed class SquareSettlementTests
         Assert.Equal("USD", settlement.Currency.Alpha);
         Assert.Equal(1050, settlement.AmountMinor);
         Assert.Equal(0, settlement.RefundedMinor);
+        Assert.Equal<string?>(["R1"], settlement.RefundIds);
     }
 
     /// <summary>A payment that is not completed is no proof.</summary>
@@ -52,9 +48,9 @@ public sealed class SquareSettlementTests
     [InlineData("CANCELED")]
     [InlineData("FAILED")]
     [InlineData("SOMETHING_NEW")]
-    public void TryCreate_IsNullForAPaymentThatIsNotCompleted(string status)
+    public void TryCreate_PaymentNotCompleted_IsNull(string status)
     {
-        Assert.Null(SquareSettlement.TryCreate(PaidOrder(), Payment(status), OrderId));
+        Assert.Null(SquareSettlement.TryCreate(PaymentId, Payment(status), OrderId));
     }
 
     /// <summary>A missing amount, a zero amount and a negative amount are no proof.</summary>
@@ -63,46 +59,46 @@ public sealed class SquareSettlementTests
     [InlineData(null)]
     [InlineData(0L)]
     [InlineData(-1050L)]
-    public void TryCreate_IsNullWithoutAPositiveAmount(long? amount)
+    public void TryCreate_NoPositiveAmount_IsNull(long? amount)
     {
-        Assert.Null(SquareSettlement.TryCreate(PaidOrder(), Payment(amount: amount), OrderId));
+        Assert.Null(SquareSettlement.TryCreate(PaymentId, Payment(amount: amount), OrderId));
     }
 
     /// <summary>A currency the plugin does not know is no proof.</summary>
     [Fact]
-    public void TryCreate_IsNullForAnUnknownCurrency()
+    public void TryCreate_UnknownCurrency_IsNull()
     {
-        var payment = new SquarePayment(PaymentId, "COMPLETED", OrderId, new SquareMoney(1050, "AMD"), null);
+        var payment = new SquarePayment(PaymentId, "COMPLETED", OrderId, new SquareMoney(1050, "AMD"), null, []);
 
-        Assert.Null(SquareSettlement.TryCreate(PaidOrder(), payment, OrderId));
+        Assert.Null(SquareSettlement.TryCreate(PaymentId, payment, OrderId));
     }
 
     /// <summary>A payment that is another payment, or settles another order, is no proof.</summary>
     [Fact]
-    public void TryCreate_IsNullForAPaymentOfAnotherOrderOrAnotherId()
+    public void TryCreate_PaymentOfAnotherIdOrOrder_IsNull()
     {
-        Assert.Null(SquareSettlement.TryCreate(PaidOrder(), Payment(id: "P2"), OrderId));
-        Assert.Null(SquareSettlement.TryCreate(PaidOrder(), Payment(orderId: "O2"), OrderId));
+        Assert.Null(SquareSettlement.TryCreate(PaymentId, Payment(id: "P2"), OrderId));
+        Assert.Null(SquareSettlement.TryCreate(PaymentId, Payment(orderId: "O2"), OrderId));
     }
 
-    /// <summary>No payment read, an answer for another order and an order that is not completed are no proof.</summary>
+    /// <summary>An order that named no payment, or a payment that was not read, is no proof.</summary>
     [Fact]
-    public void TryCreate_IsNullWithoutAPaidOrderAndItsPayment()
+    public void TryCreate_NoNamedPaymentOrNoPaymentRead_IsNull()
     {
-        Assert.Null(SquareSettlement.TryCreate(PaidOrder(), null, OrderId));
-        Assert.Null(SquareSettlement.TryCreate(PaidOrder(), Payment(), "O2"));
-        Assert.Null(SquareSettlement.TryCreate(new SquareOrder(OrderId, "OPEN", [PaymentId]), Payment(), OrderId));
+        Assert.Null(SquareSettlement.TryCreate(null, Payment(), OrderId));
+        Assert.Null(SquareSettlement.TryCreate(PaymentId, null, OrderId));
     }
 
     /// <summary>The refunded total is carried into the proof, and stays unknown when it cannot be read.</summary>
     [Fact]
-    public void TryCreate_CarriesTheRefundedTotal()
+    public void TryCreate_RefundedTotal_IsCarriedAndStaysUnknownWhenUnreadable()
     {
-        var refunded = new SquarePayment(PaymentId, "COMPLETED", OrderId, new SquareMoney(1050, "USD"), new SquareMoney(300, "USD"));
-        var unreadable = new SquarePayment(PaymentId, "COMPLETED", OrderId, new SquareMoney(1050, "USD"), new SquareMoney(300, "CAD"));
+        var amount = new SquareMoney(1050, "USD");
+        var refunded = new SquarePayment(PaymentId, "COMPLETED", OrderId, amount, new SquareMoney(300, "USD"), []);
+        var unreadable = new SquarePayment(PaymentId, "COMPLETED", OrderId, amount, new SquareMoney(300, "CAD"), []);
 
-        Assert.Equal(300, SquareSettlement.TryCreate(PaidOrder(), refunded, OrderId)?.RefundedMinor);
-        Assert.Null(SquareSettlement.TryCreate(PaidOrder(), unreadable, OrderId)?.RefundedMinor);
-        Assert.NotNull(SquareSettlement.TryCreate(PaidOrder(), unreadable, OrderId));
+        Assert.Equal(300, SquareSettlement.TryCreate(PaymentId, refunded, OrderId)?.RefundedMinor);
+        Assert.NotNull(SquareSettlement.TryCreate(PaymentId, unreadable, OrderId));
+        Assert.Null(SquareSettlement.TryCreate(PaymentId, unreadable, OrderId)?.RefundedMinor);
     }
 }

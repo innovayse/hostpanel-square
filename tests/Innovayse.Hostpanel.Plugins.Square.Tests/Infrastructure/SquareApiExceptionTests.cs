@@ -3,7 +3,9 @@ using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Tests.Infrastructure;
 
-/// <summary>The exception of a failed call: what it says, and when it means that Square does not know an object.</summary>
+/// <summary>
+/// The exception of a failed call: what it says, and when it means that Square does not know an object.
+/// </summary>
 public sealed class SquareApiExceptionTests
 {
     /// <summary>Only a 404 that carries the code NOT_FOUND means the object is unknown.</summary>
@@ -17,14 +19,14 @@ public sealed class SquareApiExceptionTests
     [InlineData(HttpStatusCode.NotFound, null, false)]
     [InlineData(HttpStatusCode.BadRequest, "NOT_FOUND", false)]
     [InlineData(null, "NOT_FOUND", false)]
-    public void IsNotFound_NeedsBothTheStatusAndTheCode(HttpStatusCode? status, string? code, bool expected)
+    public void IsNotFound_StatusAndCode_NeedsBoth(HttpStatusCode? status, string? code, bool expected)
     {
         Assert.Equal(expected, new SquareApiException("get order", status, code).IsNotFound);
     }
 
     /// <summary>The message names the operation, the status and the code, and nothing else.</summary>
     [Fact]
-    public void Message_NamesTheOperationTheStatusAndTheCode()
+    public void Message_StatusAndCode_NamesTheOperationTheStatusAndTheCode()
     {
         var ex = new SquareApiException("get order", HttpStatusCode.TooManyRequests, "RATE_LIMITED");
 
@@ -33,7 +35,7 @@ public sealed class SquareApiExceptionTests
 
     /// <summary>A failure with no response says so, and a missing code adds nothing.</summary>
     [Fact]
-    public void Message_SaysWhenThereWasNoUsableResponse()
+    public void Message_NoResponseAndNoCode_SaysThereWasNoUsableResponse()
     {
         var ex = new SquareApiException("create refund", null, null);
 
@@ -42,7 +44,7 @@ public sealed class SquareApiExceptionTests
 
     /// <summary>The inner exception of the cause is kept.</summary>
     [Fact]
-    public void Constructor_KeepsTheInnerException()
+    public void Constructor_InnerException_IsKept()
     {
         var inner = new HttpRequestException("reset");
 

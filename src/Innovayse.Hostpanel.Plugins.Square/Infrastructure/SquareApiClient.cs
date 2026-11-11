@@ -37,8 +37,11 @@ internal sealed class SquareApiClient : ISquareApi
     /// <summary>The member of the get-payment answer that holds the payment.</summary>
     private const string PaymentMember = "payment";
 
-    /// <summary>The member of the refund-payment answer that holds the refund.</summary>
+    /// <summary>The member of the refund answers that holds the refund.</summary>
     private const string RefundMember = "refund";
+
+    /// <summary>The most bytes of an answer that are read; every answer this plugin expects is far smaller.</summary>
+    private const long MaxResponseBytes = 1024 * 1024;
 
     /// <summary>The longest one call to Square may take before it counts as a transport failure.</summary>
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
@@ -52,7 +55,9 @@ internal sealed class SquareApiClient : ISquareApi
     /// <summary>The host of the mode this client talks to; the two environments never share one.</summary>
     private readonly string _baseAddress;
 
-    /// <summary>The access token every call is authorised with; never written to a log or an exception message.</summary>
+    /// <summary>
+    /// The access token every call is authorised with; never written to a log or an exception message.
+    /// </summary>
     private readonly string _accessToken;
 
     /// <summary>Structured logger; the token and bodies are never logged.</summary>
@@ -76,37 +81,59 @@ internal sealed class SquareApiClient : ISquareApi
     /// <inheritdoc/>
     /// <exception cref="SquareApiException">Square refused the call or could not be reached.</exception>
     public async Task<SquarePaymentLink> CreatePaymentLinkAsync(
-        PaymentInstruction instruction, SquareCurrency currency, string locationId, string idempotencyKey, CancellationToken ct)
+        PaymentInstruction instruction,
+        SquareCurrency currency,
+        string locationId,
+        string idempotencyKey,
+        CancellationToken ct)
     {
         var body = SquareRequests.CreatePaymentLink(instruction, currency, locationId, idempotencyKey);
-        var text = await SendAsync(HttpMethod.Post, SquareEndpoints.PaymentLinks, "create payment link", body, ct);
-        return Read<SquarePaymentLinkWire>(text, PaymentLinkMember, "create payment link").ToDomain();
+        var text = await SendAsync(
+            HttpMethod.Post, SquareEndpoints.PaymentLinks, SquareOperations.CreatePaymentLink, body, ct);
+        return Read<SquarePaymentLinkWire>(text, PaymentLinkMember, SquareOperations.CreatePaymentLink).ToDomain();
     }
 
     /// <inheritdoc/>
     /// <exception cref="SquareApiException">Square refused the call or could not be reached.</exception>
     public async Task<SquareOrder> GetOrderAsync(string orderId, CancellationToken ct)
     {
-        var text = await SendAsync(HttpMethod.Get, SquareEndpoints.Order(orderId), "get order", null, ct);
-        return Read<SquareOrderWire>(text, OrderMember, "get order").ToDomain();
+        var text = await SendAsync(
+            HttpMethod.Get, SquareEndpoints.Order(orderId), SquareOperations.GetOrder, null, ct);
+        return Read<SquareOrderWire>(text, OrderMember, SquareOperations.GetOrder).ToDomain();
     }
 
     /// <inheritdoc/>
     /// <exception cref="SquareApiException">Square refused the call or could not be reached.</exception>
     public async Task<SquarePayment> GetPaymentAsync(string paymentId, CancellationToken ct)
     {
-        var text = await SendAsync(HttpMethod.Get, SquareEndpoints.Payment(paymentId), "get payment", null, ct);
-        return Read<SquarePaymentWire>(text, PaymentMember, "get payment").ToDomain();
+        var text = await SendAsync(
+            HttpMethod.Get, SquareEndpoints.Payment(paymentId), SquareOperations.GetPayment, null, ct);
+        return Read<SquarePaymentWire>(text, PaymentMember, SquareOperations.GetPayment).ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="SquareApiException">Square refused the call or could not be reached.</exception>
+    public async Task<SquareRefund> GetRefundAsync(string refundId, CancellationToken ct)
+    {
+        var text = await SendAsync(
+            HttpMethod.Get, SquareEndpoints.Refund(refundId), SquareOperations.GetRefund, null, ct);
+        return Read<SquareRefundWire>(text, RefundMember, SquareOperations.GetRefund).ToDomain();
     }
 
     /// <inheritdoc/>
     /// <exception cref="SquareApiException">Square refused the call or could not be reached.</exception>
     public async Task<SquareRefund> CreateRefundAsync(
-        string paymentId, SquareCurrency currency, long amountMinor, string idempotencyKey, CancellationToken ct)
+        string paymentId,
+        SquareCurrency currency,
+        long amountMinor,
+        string hostRefundId,
+        string idempotencyKey,
+        CancellationToken ct)
     {
-        var body = SquareRequests.Refund(paymentId, currency, amountMinor, idempotencyKey);
-        var text = await SendAsync(HttpMethod.Post, SquareEndpoints.Refunds, "create refund", body, ct);
-        return Read<SquareRefundWire>(text, RefundMember, "create refund").ToDomain();
+        var body = SquareRequests.Refund(paymentId, currency, amountMinor, hostRefundId, idempotencyKey);
+        var text = await SendAsync(
+            HttpMethod.Post, SquareEndpoints.Refunds, SquareOperations.CreateRefund, body, ct);
+        return Read<SquareRefundWire>(text, RefundMember, SquareOperations.CreateRefund).ToDomain();
     }
 
     /// <summary>Reads a success body into a wire record.</summary>
@@ -142,10 +169,14 @@ internal sealed class SquareApiClient : ISquareApi
     /// <param name="path">The path below the API host.</param>
     /// <param name="operation">What is being done, for the error message.</param>
     /// <param name="jsonBody">The JSON body, or <see langword="null"/> for none.</param>
-    /// <param name="ct">Cancellation token of the caller; a cancellation the caller asked for stays a cancellation.</param>
+    /// <param name="ct">Cancellation token of the caller; a cancellation the caller asked for stays one.</param>
     /// <returns>The response body text.</returns>
-    /// <exception cref="SquareApiException">Square answered with a failure status, or could not be reached in time.</exception>
-    private async Task<string> SendAsync(HttpMethod method, string path, string operation, string? jsonBody, CancellationToken ct)
+    /// <exception cref="SquareApiException">
+    /// Square answered with a failure status, answered with more than the bounded size, or could not be reached
+    /// in time.
+    /// </exception>
+    private async Task<string> SendAsync(
+        HttpMethod method, string path, string operation, string? jsonBody, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, new Uri(_baseAddress + path));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
@@ -160,7 +191,12 @@ internal sealed class SquareApiClient : ISquareApi
         timeout.CancelAfter(RequestTimeout);
         try
         {
-            using var response = await _http.SendAsync(request, timeout.Token);
+            // The headers only, so the bound below applies before the HTTP stack buffers the whole answer.
+            using var response = await _http.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+
+            // An answer over the bound makes the buffering throw an HttpRequestException, handled below.
+            await response.Content.LoadIntoBufferAsync(MaxResponseBytes, timeout.Token);
             var text = await response.Content.ReadAsStringAsync(timeout.Token);
             if (response.IsSuccessStatusCode)
             {
@@ -192,7 +228,8 @@ internal sealed class SquareApiClient : ISquareApi
         string? code = null;
         try
         {
-            code = JsonSerializer.Deserialize<SquareErrorListWire>(text, JsonOptions)?.Errors?.FirstOrDefault()?.Code;
+            var errors = JsonSerializer.Deserialize<SquareErrorListWire>(text, JsonOptions)?.Errors;
+            code = SquareErrorCodes.Normalize(errors?.FirstOrDefault()?.Code);
         }
         catch (JsonException)
         {

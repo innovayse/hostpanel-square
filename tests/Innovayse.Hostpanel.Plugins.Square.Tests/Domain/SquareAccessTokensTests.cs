@@ -10,7 +10,7 @@ public sealed class SquareAccessTokensTests
     [Theory]
     [InlineData("SyntheticToken123")]
     [InlineData("abc-DEF_123.xyz~+/=")]
-    public void IsWellFormed_AcceptsABearerToken(string token)
+    public void IsWellFormed_BearerToken_IsAccepted(string token)
     {
         Assert.True(SquareAccessTokens.IsWellFormed(token));
     }
@@ -24,7 +24,7 @@ public sealed class SquareAccessTokensTests
     [InlineData("tab\there")]
     [InlineData("quote\"d")]
     [InlineData("café")]
-    public void IsWellFormed_RefusesAnythingElse(string token)
+    public void IsWellFormed_EmptyOrUnfitForAHeader_IsRefused(string token)
     {
         Assert.False(SquareAccessTokens.IsWellFormed(token));
     }

@@ -1,3 +1,4 @@
+using Innovayse.Hostpanel.Plugins.Square.Domain;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure;
@@ -5,7 +6,7 @@ namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure;
 /// <summary>The Square API endpoints this plugin calls and the hosts of the two environments.</summary>
 internal static class SquareEndpoints
 {
-    /// <summary>The API version every call is made against, sent in the <c>Square-Version</c> header so a newer Square release never changes the answers.</summary>
+    /// <summary>The API version every call is made against, sent in the <c>Square-Version</c> header.</summary>
     public const string ApiVersion = "2024-10-17";
 
     /// <summary>The payment links collection: create a payment link.</summary>
@@ -32,12 +33,7 @@ internal static class SquareEndpoints
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
     public static string BaseAddress(SquareMode mode)
     {
-        return mode switch
-        {
-            SquareMode.Sandbox => SandboxHost,
-            SquareMode.Production => ProductionHost,
-            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown Square mode."),
-        };
+        return SquareModes.Select(mode, SandboxHost, ProductionHost);
     }
 
     /// <summary>Gets the path of one order.</summary>
@@ -54,5 +50,13 @@ internal static class SquareEndpoints
     public static string Payment(string paymentId)
     {
         return $"{Payments}/{Uri.EscapeDataString(paymentId)}";
+    }
+
+    /// <summary>Gets the path of one refund.</summary>
+    /// <param name="refundId">The Square refund id; escaped so it can never change the path.</param>
+    /// <returns>The path.</returns>
+    public static string Refund(string refundId)
+    {
+        return $"{Refunds}/{Uri.EscapeDataString(refundId)}";
     }
 }

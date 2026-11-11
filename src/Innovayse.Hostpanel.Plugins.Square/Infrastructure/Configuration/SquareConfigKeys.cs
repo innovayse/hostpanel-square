@@ -1,3 +1,4 @@
+using Innovayse.Hostpanel.Plugins.Square.Domain;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure.Configuration;
@@ -29,12 +30,7 @@ internal static class SquareConfigKeys
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
     public static string AccessToken(SquareMode mode)
     {
-        return mode switch
-        {
-            SquareMode.Sandbox => SandboxAccessToken,
-            SquareMode.Production => ProductionAccessToken,
-            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown Square mode."),
-        };
+        return SquareModes.Select(mode, SandboxAccessToken, ProductionAccessToken);
     }
 
     /// <summary>Gets the setting key that holds the location id of a mode.</summary>
@@ -43,11 +39,6 @@ internal static class SquareConfigKeys
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
     public static string LocationId(SquareMode mode)
     {
-        return mode switch
-        {
-            SquareMode.Sandbox => SandboxLocationId,
-            SquareMode.Production => ProductionLocationId,
-            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown Square mode."),
-        };
+        return SquareModes.Select(mode, SandboxLocationId, ProductionLocationId);
     }
 }

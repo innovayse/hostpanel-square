@@ -3,7 +3,9 @@ namespace Innovayse.Hostpanel.Plugins.Square.Domain;
 /// <summary>Fits free text into the length limits of Square's fields.</summary>
 internal static class SquareText
 {
-    /// <summary>Cuts a text to at most a number of UTF-16 characters, never in the middle of a surrogate pair.</summary>
+    /// <summary>
+    /// Cuts a text to at most a number of UTF-16 characters, never in the middle of a surrogate pair.
+    /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="maxLength">The most characters the field takes; above zero.</param>
     /// <returns>The text itself when it fits, otherwise its beginning.</returns>

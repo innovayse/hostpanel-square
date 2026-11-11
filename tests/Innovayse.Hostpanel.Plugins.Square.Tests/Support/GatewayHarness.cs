@@ -50,6 +50,15 @@ internal sealed class GatewayHarness
     /// <summary>Gets the gateway under test.</summary>
     public SquarePaymentGateway Gateway { get; }
 
+    /// <summary>Builds a harness with one setting replaced.</summary>
+    /// <param name="name">The setting key.</param>
+    /// <param name="value">The value, or <see langword="null"/> to remove the setting.</param>
+    /// <returns>The harness.</returns>
+    public static GatewayHarness With(string name, string? value)
+    {
+        return new GatewayHarness(new Dictionary<string, string?> { [name] = value });
+    }
+
     /// <summary>Builds the full configuration key of a setting, the way the SDK base class reads it.</summary>
     /// <param name="name">The setting key.</param>
     /// <returns>The key.</returns>

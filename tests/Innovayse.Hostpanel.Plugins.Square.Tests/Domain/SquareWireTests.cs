@@ -8,27 +8,33 @@ public sealed class SquareWireTests
 {
     /// <summary>A word that names a member reads as that member, in any case.</summary>
     /// <param name="raw">The word.</param>
-    /// <param name="expected">The name of the member it reads as.</param>
     [Theory]
-    [InlineData("COMPLETED", "Completed")]
-    [InlineData("completed", "Completed")]
-    [InlineData("CANCELED", "Canceled")]
-    public void Parse_ReadsAKnownWord(string raw, string expected)
+    [InlineData("COMPLETED")]
+    [InlineData("completed")]
+    [InlineData("Completed")]
+    public void Parse_KnownWordInAnyCase_ReadsAsTheMember(string raw)
     {
-        Assert.Equal(expected, SquareWire.Parse(raw, SquareOrderState.Unknown).ToString());
+        Assert.Equal(SquareOrderState.Completed, SquareWire.Parse(raw, SquareOrderState.Unknown));
     }
 
-    /// <summary>An empty word, a numeric one, a member name that is not a word of Square and a word added later all read as the unknown member.</summary>
+    /// <summary>
+    /// An empty word, a numeric one, one with a comma, a space or any other character, a member name that is not a word
+    /// of Square and a word added later all read as the unknown member.
+    /// </summary>
     /// <param name="raw">The word.</param>
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("OPEN")]
-    [InlineData("DRAFT")]
     [InlineData("2")]
     [InlineData("99")]
     [InlineData("SOMETHING_NEW")]
-    public void Parse_ReadsAnythingElseAsUnknown(string? raw)
+    [InlineData("COMPLETED,UNKNOWN")]
+    [InlineData("COMPLETED, UNKNOWN")]
+    [InlineData(" COMPLETED")]
+    [InlineData("COMPLETED ")]
+    [InlineData("COMPLETED-1")]
+    public void Parse_AnythingElse_ReadsAsUnknown(string? raw)
     {
         Assert.Equal(SquareOrderState.Unknown, SquareWire.Parse(raw, SquareOrderState.Unknown));
     }

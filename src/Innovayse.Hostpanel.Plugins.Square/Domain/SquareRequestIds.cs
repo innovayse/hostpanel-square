@@ -7,24 +7,32 @@ namespace Innovayse.Hostpanel.Plugins.Square.Domain;
 /// <summary>Builds the idempotency keys Square deduplicates a create-payment-link or refund call by.</summary>
 internal static class SquareRequestIds
 {
-    /// <summary>The separator between the fields that are hashed; none of them can contain a line break, so two different sets never hash alike.</summary>
+    /// <summary>The separator between the fields that are hashed; none of them can contain a line break.</summary>
     private const char FieldSeparator = '\n';
 
     /// <summary>
-    /// Builds the key for creating a payment link. It is a digest of everything that goes into the link, so the same request
-    /// repeated after a timeout returns the first link, while a request with a changed amount, currency, location, return
-    /// address or description is a new key and never meets Square's refusal of a key reused for other content. The whole
-    /// digest is used and nothing is cut off, so two long order numbers that differ only at the end cannot collide.
+    /// Builds the key for creating a payment link. It is a digest of everything that goes into the link, so the same
+    /// request repeated after a timeout returns the first link, while a request with a changed amount, currency,
+    /// location, return address or description is a new key and never meets Square's refusal of a key reused for other
+    /// content. The whole digest is used and nothing is cut off, so two long order numbers that differ only at the end
+    /// cannot collide.
     /// </summary>
     /// <param name="orderNumber">The host's order number.</param>
     /// <param name="amountMinor">The amount in minor units.</param>
     /// <param name="currencyAlpha">The alpha code of the currency.</param>
     /// <param name="locationId">The Square location the payment is taken at.</param>
     /// <param name="returnUrl">The address the payer is returned to.</param>
-    /// <param name="description">The description the payer sees, or <see langword="null"/> when the order number stands in for it.</param>
+    /// <param name="description">
+    /// The description the payer sees, or <see langword="null"/> when the order number stands in for it.
+    /// </param>
     /// <returns>The key, 43 characters of URL-safe base64.</returns>
     public static string ForPaymentLink(
-        string orderNumber, long amountMinor, string currencyAlpha, string locationId, string returnUrl, string? description)
+        string orderNumber,
+        long amountMinor,
+        string currencyAlpha,
+        string locationId,
+        string returnUrl,
+        string? description)
     {
         var text = string.Join(
             FieldSeparator,
@@ -37,17 +45,10 @@ internal static class SquareRequestIds
         return Digest(text);
     }
 
-    /// <summary>Builds a key for one refund. It is new on every call: two refunds of the same amount are both legitimate.</summary>
-    /// <returns>The key, 43 characters of URL-safe base64.</returns>
-    public static string ForRefund()
-    {
-        return Digest(Guid.NewGuid().ToString("N"));
-    }
-
     /// <summary>
-    /// Builds the key for a refund from the host's stable refund id. The host reuses the id on every retry of one refund
-    /// and gives another refund another id, so a retry returns the first refund instead of making a second one. The id is
-    /// digested whole, never cut, so two ids that share a beginning stay two operations.
+    /// Builds the key for a refund from the host's stable refund id. The host reuses the id on every retry of one
+    /// refund and gives another refund another id, so a retry returns the first refund instead of making a second one.
+    /// The id is digested whole, never cut, so two ids that share a beginning stay two operations.
     /// </summary>
     /// <param name="refundId">The host's refund id, opaque ASCII of at most 64 characters.</param>
     /// <returns>The key, 43 characters of URL-safe base64.</returns>
@@ -59,8 +60,8 @@ internal static class SquareRequestIds
     }
 
     /// <summary>
-    /// Hashes a text to URL-safe base64 without padding. The digest is 43 characters, so it stays under 45, the shortest
-    /// key limit that is known for any Square call.
+    /// Hashes a text to URL-safe base64 without padding. The digest is 43 characters, so it stays under 45, the
+    /// shortest key limit that is known for any Square call.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>The SHA-256 digest as 43 characters.</returns>

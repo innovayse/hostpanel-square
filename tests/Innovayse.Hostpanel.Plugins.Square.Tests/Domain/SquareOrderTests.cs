@@ -7,7 +7,7 @@ public sealed class SquareOrderTests
 {
     /// <summary>The order that was asked for, completed and paid by one tender, names its payment.</summary>
     [Fact]
-    public void SettlingPaymentId_NamesThePaymentOfACompletedOrder()
+    public void SettlingPaymentId_CompletedOrderWithOneTender_NamesThePayment()
     {
         var order = new SquareOrder("O1", "COMPLETED", ["P1"]);
 
@@ -16,7 +16,7 @@ public sealed class SquareOrderTests
 
     /// <summary>An answer for another order names no payment, however complete it looks.</summary>
     [Fact]
-    public void SettlingPaymentId_IsNullForAnotherOrder()
+    public void SettlingPaymentId_AnotherOrder_IsNull()
     {
         var order = new SquareOrder("O2", "COMPLETED", ["P1"]);
 
@@ -30,16 +30,18 @@ public sealed class SquareOrderTests
     [InlineData("CANCELED")]
     [InlineData("DRAFT")]
     [InlineData(null)]
-    public void SettlingPaymentId_IsNullForAnUnfinishedOrder(string? state)
+    public void SettlingPaymentId_UnfinishedOrder_IsNull(string? state)
     {
         var order = new SquareOrder("O1", state, ["P1"]);
 
         Assert.Null(order.SettlingPaymentId("O1"));
     }
 
-    /// <summary>An order with no tender, with two tenders, or whose tender names no payment has no single payment.</summary>
+    /// <summary>
+    /// An order with no tender, with two tenders, or whose tender names no payment has no single payment.
+    /// </summary>
     [Fact]
-    public void SettlingPaymentId_IsNullUnlessExactlyOneTenderNamesAPayment()
+    public void SettlingPaymentId_NotExactlyOneTenderWithAPayment_IsNull()
     {
         Assert.Null(new SquareOrder("O1", "COMPLETED", []).SettlingPaymentId("O1"));
         Assert.Null(new SquareOrder("O1", "COMPLETED", ["P1", "P2"]).SettlingPaymentId("O1"));
@@ -49,7 +51,7 @@ public sealed class SquareOrderTests
 
     /// <summary>The id comparison is exact: a different case is another order.</summary>
     [Fact]
-    public void IsFor_ComparesTheIdExactly()
+    public void IsFor_IdInAnotherCaseOrMissing_IsFalse()
     {
         var order = new SquareOrder("Order1", "COMPLETED", ["P1"]);
 
