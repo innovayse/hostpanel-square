@@ -46,7 +46,7 @@ jobs:
         run: dotnet build "$SOLUTION" -c Release --no-restore -p:ContinuousIntegrationBuild=true
 
       - name: Test
-        run: dotnet test "$SOLUTION" -c Release --no-build --logger "trx;LogFileName=results.trx" --blame-hang-timeout 90s --blame-hang-dump-type none
+        run: dotnet test "$SOLUTION" -c Release --no-build --logger "trx;LogFileName=results.trx"
 
       - name: Check the package folder
         run: |
