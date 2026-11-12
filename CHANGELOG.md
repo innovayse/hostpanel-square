@@ -6,6 +6,14 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The client logs and builds every failure exception in one place: the transport failure goes through the same step as
+  the other kinds, with the type name of the exception as an optional log detail. An unreadable body is thrown from
+  inside the JSON catch.
+- The exception tests use a real refusal, and the rate limit and server fault kinds, instead of a refusal carrying a
+  429 or a 502.
+
 ## [1.0.0]
 
 The first release; the version in `plugin.json` and the project is 1.0.0, and the release tag is `v1.0.0`.

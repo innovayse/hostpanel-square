@@ -32,33 +32,40 @@ public sealed class SquareApiExceptionTests
     public void Message_Refusal_NamesTheOperationTheStatusAndTheCode()
     {
         var ex = new SquareApiException(
-            "get order", SquareFailureKind.Refused, HttpStatusCode.TooManyRequests, "RATE_LIMITED");
+            "get order", SquareFailureKind.Refused, HttpStatusCode.Unauthorized, "UNAUTHORIZED");
 
-        Assert.Equal("Square get order failed: HTTP 429 RATE_LIMITED.", ex.Message);
+        Assert.Equal("Square get order failed: HTTP 401 UNAUTHORIZED.", ex.Message);
     }
 
     /// <summary>A refusal without a code names the status alone.</summary>
     [Fact]
     public void Message_RefusalWithoutACode_NamesTheStatusAlone()
     {
-        var ex = new SquareApiException("get order", SquareFailureKind.Refused, HttpStatusCode.BadGateway);
+        var ex = new SquareApiException("get order", SquareFailureKind.Refused, HttpStatusCode.BadRequest);
 
-        Assert.Equal("Square get order failed: HTTP 502.", ex.Message);
+        Assert.Equal("Square get order failed: HTTP 400.", ex.Message);
     }
 
     /// <summary>A rate limit and a server fault name the status and the code as a refusal does.</summary>
     /// <param name="kindName">The name of the kind; the enum is internal, so a public test takes its name.</param>
     /// <param name="status">The HTTP status.</param>
-    /// <param name="expected">The message.</param>
+    /// <param name="code">Square's error code, or <see langword="null"/> when it gave none.</param>
+    /// <param name="expected">The part of the message after the colon.</param>
     [Theory]
-    [InlineData(nameof(SquareFailureKind.RateLimited), HttpStatusCode.TooManyRequests, "HTTP 429 RATE_LIMITED")]
-    [InlineData(nameof(SquareFailureKind.ServerError), HttpStatusCode.BadGateway, "HTTP 502 RATE_LIMITED")]
+    [InlineData(
+        nameof(SquareFailureKind.RateLimited), HttpStatusCode.TooManyRequests, "RATE_LIMITED", "HTTP 429 RATE_LIMITED")]
+    [InlineData(
+        nameof(SquareFailureKind.ServerError),
+        HttpStatusCode.InternalServerError,
+        "INTERNAL_SERVER_ERROR",
+        "HTTP 500 INTERNAL_SERVER_ERROR")]
+    [InlineData(nameof(SquareFailureKind.ServerError), HttpStatusCode.BadGateway, null, "HTTP 502")]
     public void Message_RateLimitOrServerFault_NamesTheStatusAndTheCode(
-        string kindName, HttpStatusCode status, string expected)
+        string kindName, HttpStatusCode status, string? code, string expected)
     {
         var kind = Enum.Parse<SquareFailureKind>(kindName);
 
-        var ex = new SquareApiException("get order", kind, status, "RATE_LIMITED");
+        var ex = new SquareApiException("get order", kind, status, code);
 
         Assert.Equal(kind, ex.Kind);
         Assert.Equal(status, ex.Status);
