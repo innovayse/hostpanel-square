@@ -164,9 +164,11 @@ internal sealed class SquareApiClient : ISquareApi
         }
         catch (JsonException)
         {
-            // The text is not JSON: reported as unreadable below, without the parser's detail.
+            // The text is not JSON: reported as unreadable, without the parser's detail.
+            throw Fail(operation, SquareFailureKind.Unreadable);
         }
 
+        // Valid JSON that is not the record the call promises.
         throw Fail(operation, SquareFailureKind.Unreadable);
     }
 
@@ -222,12 +224,7 @@ internal sealed class SquareApiClient : ISquareApi
             // An IOException is what the body stream raises when the connection breaks while the body is read, after
             // the headers have arrived: the same failure as one before them. Only the type name is kept; the text of
             // a network exception can carry parts of the request.
-            _logger.LogWarning(
-                "Square {Operation} failed: {Kind}, {Reason}",
-                operation,
-                SquareFailureKind.Transport,
-                ex.GetType().Name);
-            throw new SquareApiException(operation, SquareFailureKind.Transport);
+            throw Fail(operation, SquareFailureKind.Transport, ex.GetType().Name);
         }
     }
 
@@ -285,10 +282,22 @@ internal sealed class SquareApiClient : ISquareApi
     /// <summary>Logs a failure that was not a refusal and builds its exception.</summary>
     /// <param name="operation">What was being done.</param>
     /// <param name="kind">Why the call failed.</param>
+    /// <param name="reason">
+    /// A short, safe detail for the log only, such as the type name of the exception behind the failure, or
+    /// <see langword="null"/> for none. It never reaches the exception.
+    /// </param>
     /// <returns>The exception, for the caller to throw.</returns>
-    private SquareApiException Fail(string operation, SquareFailureKind kind)
+    private SquareApiException Fail(string operation, SquareFailureKind kind, string? reason = null)
     {
-        _logger.LogWarning("Square {Operation} failed: {Kind}", operation, kind);
+        if (reason is null)
+        {
+            _logger.LogWarning("Square {Operation} failed: {Kind}", operation, kind);
+        }
+        else
+        {
+            _logger.LogWarning("Square {Operation} failed: {Kind}, {Reason}", operation, kind, reason);
+        }
+
         return new SquareApiException(operation, kind);
     }
 
