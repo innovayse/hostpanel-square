@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "square",
   "name": "Square",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "Innovayse",
   "description": "Payments on Square's hosted checkout page with the methods enabled on the account, and refunds.",
   "type": "Payment",

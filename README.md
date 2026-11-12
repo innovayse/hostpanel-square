@@ -15,7 +15,7 @@ refunds a paid one on request. It is an external plugin: a separate .NET class l
 published `Hostpanel.Sdk` package.
 
 - Plugin id: `square`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.5.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: Square Checkout API, Orders API, Payments API and Refunds API, version `2024-10-17` in the `Square-Version`
   header. Production is `https://connect.squareup.com`, the sandbox is `https://connect.squareupsandbox.com`.

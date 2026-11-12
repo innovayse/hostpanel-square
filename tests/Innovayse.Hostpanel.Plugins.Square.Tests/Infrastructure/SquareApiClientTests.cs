@@ -1,4 +1,5 @@
 using System.Net;
+using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Square.Domain;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure;
@@ -452,14 +453,14 @@ public sealed class SquareApiClientTests
         Assert.Equal("Square get order failed: could not reach Square.", ex.Message);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal("Square get order failed: Transport, HttpRequestException", warning.Message);
+        Assert.Equal("Square get order failed: Transport", warning.Message);
         Assert.Null(ex.InnerException);
         Assert.DoesNotContain("connection reset", ex.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>
     /// A connection that breaks while the body is read is a transport failure like one before the headers: the log
-    /// names the operation and the type of the exception, and neither it nor the exception carries the text.
+    /// names the operation and the kind, and neither it nor the exception carries the text.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
@@ -477,7 +478,7 @@ public sealed class SquareApiClientTests
         Assert.DoesNotContain(FailingReadStream.Detail, ex.ToString(), StringComparison.Ordinal);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal("Square get order failed: Transport, IOException", warning.Message);
+        Assert.Equal("Square get order failed: Transport", warning.Message);
     }
 
     /// <summary>
@@ -581,6 +582,15 @@ public sealed class SquareApiClientTests
             () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, source.Token));
 
         Assert.Empty(_logger.Entries);
+    }
+
+    /// <summary>The client the plugin works with, as the host gives it, passes the redirect contract.</summary>
+    /// <returns>A task that completes when the check has run.</returns>
+    [Fact]
+    public async Task HostClient_DoesNotFollowRedirects()
+    {
+        await PluginHttpContract.AssertRedirectIsNotFollowedAsync(
+            () => new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false }));
     }
 
     /// <summary>A client cannot be built without a token.</summary>

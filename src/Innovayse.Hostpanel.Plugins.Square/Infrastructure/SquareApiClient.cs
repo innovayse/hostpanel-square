@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Http;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Square.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Square.Domain;
@@ -41,10 +43,7 @@ internal sealed class SquareApiClient : ISquareApi
     private const string RefundMember = "refund";
 
     /// <summary>The most bytes of an answer that are read; every answer this plugin expects is far smaller.</summary>
-    private const long MaxResponseBytes = 1024 * 1024;
-
-    /// <summary>The size of the pieces an answer is read in.</summary>
-    private const int ReadChunkBytes = 8192;
+    private const int MaxResponseBytes = 1024 * 1024;
 
     /// <summary>The longest one call to Square may take, headers and body together.</summary>
     internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
@@ -63,8 +62,8 @@ internal sealed class SquareApiClient : ISquareApi
     /// <summary>Structured logger; the token and bodies are never logged.</summary>
     private readonly ILogger _logger;
 
-    /// <summary>The clock the timeout of every call runs on, so a test drives it without waiting.</summary>
-    private readonly TimeProvider _time;
+    /// <summary>Sends every request with a deadline, checks the host and reads the answer with a size limit.</summary>
+    private readonly PluginHttp _plugin;
 
     /// <summary>Initializes the client.</summary>
     /// <param name="http">HTTP client used for every call.</param>
@@ -81,7 +80,7 @@ internal sealed class SquareApiClient : ISquareApi
         _baseAddress = SquareEndpoints.BaseAddress(mode);
         _accessToken = accessToken;
         _logger = logger;
-        _time = time;
+        _plugin = new PluginHttp(time);
     }
 
     /// <inheritdoc/>
@@ -195,18 +194,14 @@ internal sealed class SquareApiClient : ISquareApi
             request.Content = new StringContent(jsonBody, Encoding.UTF8, JsonMediaType);
         }
 
-        // One budget for headers and body together, on the injected clock; the caller's token cancels it too.
-        using var timeout = new CancellationTokenSource(RequestTimeout, _time);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         try
         {
-            // The headers only, so the bound applies while the body is read and not after the stack buffered it.
-            // The body is read with the same token, so a timeout ends the read; the response is then disposed when
-            // this block is left, which releases the connection.
-            using var response = await _http.SendAsync(
-                request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
-            RequireCalledHost(response, operation);
-            var text = await ReadBoundedAsync(response.Content, operation, linked.Token);
+            // The headers only, so the bound applies while the body is read and not after the stack buffered it. The
+            // response is disposed when this block is left, which releases the connection.
+            using var response = await _plugin.SendAsync(_http, request, RequestTimeout, ct);
+            PluginHttp.EnsureFinalHost(response, request.RequestUri!);
+            var bytes = await _plugin.ReadBoundedAsync(response, MaxResponseBytes, RequestTimeout, ct);
+            var text = Encoding.UTF8.GetString(bytes);
             if (response.IsSuccessStatusCode)
             {
                 return text;
@@ -214,90 +209,20 @@ internal sealed class SquareApiClient : ISquareApi
 
             throw Failure(operation, response.StatusCode, text);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (PluginHttpException ex)
         {
-            // Only the timeout fired: the caller did not cancel.
-            throw Fail(operation, SquareFailureKind.Timeout);
+            // The one place a fault of the shared HTTP steps becomes this plugin's failure kind.
+            throw Fail(operation, KindOf(ex.Fault));
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException)
-        {
-            // An IOException is what the body stream raises when the connection breaks while the body is read, after
-            // the headers have arrived: the same failure as one before them. Only the type name is kept; the text of
-            // a network exception can carry parts of the request.
-            throw Fail(operation, SquareFailureKind.Transport, ex.GetType().Name);
-        }
-    }
-
-    /// <summary>
-    /// Checks that the answer came from the host that was called, before any of its body is read, so a redirect to
-    /// another host cannot feed the plugin a body or a payment link.
-    /// </summary>
-    /// <param name="response">The answer, whose headers have been read.</param>
-    /// <param name="operation">What is being done, for the error message.</param>
-    /// <exception cref="SquareApiException">The answer was served from another scheme or host.</exception>
-    private void RequireCalledHost(HttpResponseMessage response, string operation)
-    {
-        var called = new Uri(_baseAddress);
-        var served = response.RequestMessage?.RequestUri;
-        if (served is null
-            || !string.Equals(served.Scheme, called.Scheme, StringComparison.Ordinal)
-            || !string.Equals(served.Host, called.Host, StringComparison.OrdinalIgnoreCase))
-        {
-            throw Fail(operation, SquareFailureKind.ForeignAddress);
-        }
-    }
-
-    /// <summary>
-    /// Reads an answer body up to <see cref="MaxResponseBytes"/>, counting the bytes as they arrive, so an answer of
-    /// unknown length (chunked) is stopped at the bound as well as one that announces its length.
-    /// </summary>
-    /// <param name="content">The body of the response.</param>
-    /// <param name="operation">What is being done, for the error message.</param>
-    /// <param name="token">Cancellation token of the call, which carries the timeout.</param>
-    /// <returns>The body as UTF-8 text, which is what JSON is.</returns>
-    /// <exception cref="SquareApiException">The body is longer than the bound.</exception>
-    private async Task<string> ReadBoundedAsync(HttpContent content, string operation, CancellationToken token)
-    {
-        if (content.Headers.ContentLength > MaxResponseBytes)
-        {
-            throw Fail(operation, SquareFailureKind.TooLarge);
-        }
-
-        await using var stream = await content.ReadAsStreamAsync(token);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[ReadChunkBytes];
-        while (await stream.ReadAsync(chunk, token) is var read and > 0)
-        {
-            if (buffer.Length + read > MaxResponseBytes)
-            {
-                throw Fail(operation, SquareFailureKind.TooLarge);
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
     }
 
     /// <summary>Logs a failure that was not a refusal and builds its exception.</summary>
     /// <param name="operation">What was being done.</param>
     /// <param name="kind">Why the call failed.</param>
-    /// <param name="reason">
-    /// A short, safe detail for the log only, such as the type name of the exception behind the failure, or
-    /// <see langword="null"/> for none. It never reaches the exception.
-    /// </param>
     /// <returns>The exception, for the caller to throw.</returns>
-    private SquareApiException Fail(string operation, SquareFailureKind kind, string? reason = null)
+    private SquareApiException Fail(string operation, SquareFailureKind kind)
     {
-        if (reason is null)
-        {
-            _logger.LogWarning("Square {Operation} failed: {Kind}", operation, kind);
-        }
-        else
-        {
-            _logger.LogWarning("Square {Operation} failed: {Kind}, {Reason}", operation, kind, reason);
-        }
-
+        _logger.LogWarning("Square {Operation} failed: {Kind}", operation, kind);
         return new SquareApiException(operation, kind);
     }
 
@@ -333,6 +258,24 @@ internal sealed class SquareApiClient : ISquareApi
             HttpStatusCode.TooManyRequests => SquareFailureKind.RateLimited,
             >= HttpStatusCode.InternalServerError => SquareFailureKind.ServerError,
             _ => SquareFailureKind.Refused,
+        };
+    }
+
+    /// <summary>Tells the kind of failure a fault of the shared HTTP steps is.</summary>
+    /// <param name="fault">What went wrong in the call.</param>
+    /// <returns>The kind.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// <paramref name="fault"/> is not a fault this plugin knows.
+    /// </exception>
+    private static SquareFailureKind KindOf(PluginHttpFault fault)
+    {
+        return fault switch
+        {
+            PluginHttpFault.TooLarge => SquareFailureKind.TooLarge,
+            PluginHttpFault.UnexpectedHost => SquareFailureKind.ForeignAddress,
+            PluginHttpFault.Transport => SquareFailureKind.Transport,
+            PluginHttpFault.TimedOut => SquareFailureKind.Timeout,
+            _ => throw new ArgumentOutOfRangeException(nameof(fault), fault, "Unknown HTTP fault."),
         };
     }
 }
