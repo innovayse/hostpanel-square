@@ -221,7 +221,7 @@ public sealed class SquarePaymentGatewayCreateTests
             () => harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None));
 
         Assert.Equal(SquareFailureKind.ForeignAddress, ex.Kind);
-        Assert.Equal("Square create payment link failed: the checkout address is not Square's own.", ex.Message);
+        Assert.Equal("Square create payment link failed: the address is not Square's own.", ex.Message);
         Assert.All(
             harness.Logger.Entries.Select(e => e.Message).Append(ex.ToString()),
             text => Assert.DoesNotContain(url ?? "<none>", text, StringComparison.Ordinal));

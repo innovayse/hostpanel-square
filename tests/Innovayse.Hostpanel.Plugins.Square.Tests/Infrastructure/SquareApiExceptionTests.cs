@@ -46,6 +46,25 @@ public sealed class SquareApiExceptionTests
         Assert.Equal("Square get order failed: HTTP 502.", ex.Message);
     }
 
+    /// <summary>A rate limit and a server fault name the status and the code as a refusal does.</summary>
+    /// <param name="kindName">The name of the kind; the enum is internal, so a public test takes its name.</param>
+    /// <param name="status">The HTTP status.</param>
+    /// <param name="expected">The message.</param>
+    [Theory]
+    [InlineData(nameof(SquareFailureKind.RateLimited), HttpStatusCode.TooManyRequests, "HTTP 429 RATE_LIMITED")]
+    [InlineData(nameof(SquareFailureKind.ServerError), HttpStatusCode.BadGateway, "HTTP 502 RATE_LIMITED")]
+    public void Message_RateLimitOrServerFault_NamesTheStatusAndTheCode(
+        string kindName, HttpStatusCode status, string expected)
+    {
+        var kind = Enum.Parse<SquareFailureKind>(kindName);
+
+        var ex = new SquareApiException("get order", kind, status, "RATE_LIMITED");
+
+        Assert.Equal(kind, ex.Kind);
+        Assert.Equal(status, ex.Status);
+        Assert.Equal($"Square get order failed: {expected}.", ex.Message);
+    }
+
     /// <summary>Every kind that is not a refusal says its own cause, and a status or code adds nothing to it.</summary>
     /// <param name="kindName">The name of the kind; the enum is internal, so a public test takes its name.</param>
     /// <param name="expected">The message.</param>
@@ -56,7 +75,7 @@ public sealed class SquareApiExceptionTests
     [InlineData(nameof(SquareFailureKind.TooLarge), "Square create refund failed: answer over the size limit.")]
     [InlineData(
         nameof(SquareFailureKind.ForeignAddress),
-        "Square create refund failed: the checkout address is not Square's own.")]
+        "Square create refund failed: the address is not Square's own.")]
     [InlineData(nameof(SquareFailureKind.MissingOrderId), "Square create refund failed: the answer names no order.")]
     public void Message_KindThatIsNotARefusal_SaysItsOwnCause(string kindName, string expected)
     {
@@ -75,16 +94,5 @@ public sealed class SquareApiExceptionTests
     public void Constructor_UndefinedKind_Throws()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => new SquareApiException("get order", (SquareFailureKind)0));
-    }
-
-    /// <summary>The inner exception of the cause is kept.</summary>
-    [Fact]
-    public void Constructor_InnerException_IsKept()
-    {
-        var inner = new HttpRequestException("reset");
-
-        var ex = new SquareApiException("get order", SquareFailureKind.Transport, innerException: inner);
-
-        Assert.Same(inner, ex.InnerException);
     }
 }

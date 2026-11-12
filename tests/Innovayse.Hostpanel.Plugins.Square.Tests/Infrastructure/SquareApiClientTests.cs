@@ -317,9 +317,32 @@ public sealed class SquareApiClientTests
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
 
-        Assert.Equal(SquareFailureKind.Refused, ex.Kind);
+        Assert.Equal(SquareFailureKind.ServerError, ex.Kind);
         Assert.Equal(HttpStatusCode.BadGateway, ex.Status);
         Assert.Null(ex.Code);
+    }
+
+    /// <summary>Each failure status is the kind it belongs to: a rate limit, a fault of Square, or a refusal.</summary>
+    /// <param name="status">The HTTP status Square answers.</param>
+    /// <param name="kindName">The name of the kind; the enum is internal, so a public test takes its name.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, nameof(SquareFailureKind.RateLimited))]
+    [InlineData(HttpStatusCode.InternalServerError, nameof(SquareFailureKind.ServerError))]
+    [InlineData(HttpStatusCode.ServiceUnavailable, nameof(SquareFailureKind.ServerError))]
+    [InlineData(HttpStatusCode.BadRequest, nameof(SquareFailureKind.Refused))]
+    [InlineData(HttpStatusCode.NotFound, nameof(SquareFailureKind.Refused))]
+    public async Task GetOrderAsync_FailureStatus_IsTheKindItBelongsTo(HttpStatusCode status, string kindName)
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, status, SquareSamples.Error("RATE_LIMITED"));
+
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
+            () => CreateClient(handler).GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
+
+        Assert.Equal(Enum.Parse<SquareFailureKind>(kindName), ex.Kind);
+        Assert.Equal(status, ex.Status);
+        Assert.Equal("RATE_LIMITED", ex.Code);
     }
 
     /// <summary>A success answer that is not the promised JSON is a failure, not an empty order.</summary>
@@ -429,7 +452,71 @@ public sealed class SquareApiClientTests
         Assert.Equal("Square get order failed: could not reach Square.", ex.Message);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal(LogLevel.Warning, warning.Level);
-        Assert.Equal("Square get order failed: Transport", warning.Message);
+        Assert.Equal("Square get order failed: Transport, HttpRequestException", warning.Message);
+        Assert.Null(ex.InnerException);
+        Assert.DoesNotContain("connection reset", ex.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A connection that breaks while the body is read is a transport failure like one before the headers: the log
+    /// names the operation and the type of the exception, and neither it nor the exception carries the text.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderAsync_ConnectionBreaksWhileTheBodyIsRead_RaisesATransportFailureWithoutTheDetail()
+    {
+        var client = CreateClient(new ContentHttpMessageHandler(new FailingReadContent()));
+
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
+            () => client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
+
+        Assert.Equal(SquareFailureKind.Transport, ex.Kind);
+        Assert.Null(ex.Status);
+        Assert.Null(ex.InnerException);
+        Assert.Equal("Square get order failed: could not reach Square.", ex.Message);
+        Assert.DoesNotContain(FailingReadStream.Detail, ex.ToString(), StringComparison.Ordinal);
+        var warning = Assert.Single(_logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Equal("Square get order failed: Transport, IOException", warning.Message);
+    }
+
+    /// <summary>
+    /// An answer served from another host or scheme than the one called is refused before its body is read, so a
+    /// body that would stall is never waited for.
+    /// </summary>
+    /// <param name="servedFrom">The address the answer claims to come from.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("https://evil.example/v2/orders/x")]
+    [InlineData("https://connect.squareup.com/v2/orders/x")]
+    [InlineData("http://connect.squareupsandbox.com/v2/orders/x")]
+    public async Task GetOrderAsync_AnswerServedFromAnotherAddress_ThrowsForeignAddressWithoutReadingTheBody(
+        string servedFrom)
+    {
+        var content = new StalledContent();
+        var client = CreateClient(new ContentHttpMessageHandler(content, new Uri(servedFrom)));
+
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
+            () => client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
+
+        Assert.Equal(SquareFailureKind.ForeignAddress, ex.Kind);
+        Assert.Null(ex.Status);
+        Assert.Equal("Square get order failed: the address is not Square's own.", ex.Message);
+        Assert.Equal("Square get order failed: ForeignAddress", Assert.Single(_logger.Entries).Message);
+    }
+
+    /// <summary>An answer that names the called host in another case is the same host and is read.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderAsync_AnswerServedFromTheCalledHostInOtherCase_IsRead()
+    {
+        var content = new StringContent(SquareSamples.Order("OPEN"));
+        var servedFrom = new Uri("https://CONNECT.squareupsandbox.com/v2/orders/x");
+        var client = CreateClient(new ContentHttpMessageHandler(content, servedFrom));
+
+        var order = await client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal("OPEN", order.State);
     }
 
     /// <summary>

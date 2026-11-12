@@ -4,9 +4,10 @@ using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 
 /// <summary>
-/// A call to Square failed: Square refused it, answered with something unreadable or too long, did not answer, or named
-/// a checkout page that is not its own. The message names the operation and the kind of failure, plus the HTTP status
-/// and Square's error code when it refused, and nothing else: no response detail, no credential and no payer data.
+/// A call to Square failed: Square refused it, limited it or failed, answered with something unreadable or too long,
+/// did not answer, or named an address that is not its own. The message names the operation and the kind of failure,
+/// plus the HTTP status and Square's error code when it refused, and nothing else: no response detail, no credential
+/// and no payer data.
 /// </summary>
 internal sealed class SquareApiException : Exception
 {
@@ -20,14 +21,12 @@ internal sealed class SquareApiException : Exception
     /// <param name="code">
     /// Square's error code, already checked for its shape, or <see langword="null"/> when it gave none.
     /// </param>
-    /// <param name="innerException">The exception that caused the failure, if any.</param>
     public SquareApiException(
         string operation,
         SquareFailureKind kind,
         HttpStatusCode? status = null,
-        string? code = null,
-        Exception? innerException = null)
-        : base(BuildMessage(operation, kind, status, code), innerException)
+        string? code = null)
+        : base(BuildMessage(operation, kind, status, code))
     {
         Kind = kind;
         Status = status;
@@ -64,19 +63,20 @@ internal sealed class SquareApiException : Exception
     {
         var outcome = kind switch
         {
-            SquareFailureKind.Refused => RefusalOutcome(status, code),
+            SquareFailureKind.Refused or SquareFailureKind.RateLimited or SquareFailureKind.ServerError =>
+                RefusalOutcome(status, code),
             SquareFailureKind.Timeout => "timed out",
             SquareFailureKind.Transport => "could not reach Square",
             SquareFailureKind.Unreadable => "unreadable answer",
             SquareFailureKind.TooLarge => "answer over the size limit",
-            SquareFailureKind.ForeignAddress => "the checkout address is not Square's own",
+            SquareFailureKind.ForeignAddress => "the address is not Square's own",
             SquareFailureKind.MissingOrderId => "the answer names no order",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a failure kind."),
         };
         return $"Square {operation} failed: {outcome}.";
     }
 
-    /// <summary>Builds the part of a refusal message that names the status and the code.</summary>
+    /// <summary>Builds the part of a message that names the status and the code of a failure answer.</summary>
     /// <param name="status">The HTTP status, or <see langword="null"/>.</param>
     /// <param name="code">Square's error code, or <see langword="null"/>.</param>
     /// <returns>For example <c>HTTP 401 UNAUTHORIZED</c>; the code is left out when Square gave none.</returns>

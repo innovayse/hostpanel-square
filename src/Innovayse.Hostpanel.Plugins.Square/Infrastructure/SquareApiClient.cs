@@ -162,9 +162,9 @@ internal sealed class SquareApiClient : ISquareApi
                 return value;
             }
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
-            throw Fail(operation, SquareFailureKind.Unreadable, ex);
+            // The text is not JSON: reported as unreadable below, without the parser's detail.
         }
 
         throw Fail(operation, SquareFailureKind.Unreadable);
@@ -178,8 +178,8 @@ internal sealed class SquareApiClient : ISquareApi
     /// <param name="ct">Cancellation token of the caller; a cancellation the caller asked for stays one.</param>
     /// <returns>The response body text.</returns>
     /// <exception cref="SquareApiException">
-    /// Square answered with a failure status, answered with more than the bounded size, or could not be reached in
-    /// time.
+    /// Square answered with a failure status, from a host that was not called, or with more than the bounded size, or
+    /// could not be reached in time.
     /// </exception>
     private async Task<string> SendAsync(
         HttpMethod method, string path, string operation, string? jsonBody, CancellationToken ct)
@@ -199,10 +199,11 @@ internal sealed class SquareApiClient : ISquareApi
         try
         {
             // The headers only, so the bound applies while the body is read and not after the stack buffered it.
-            // The response is disposed when this block is left, by a timeout too: that releases the connection even
-            // when a read in progress does not honour the token.
+            // The body is read with the same token, so a timeout ends the read; the response is then disposed when
+            // this block is left, which releases the connection.
             using var response = await _http.SendAsync(
                 request, HttpCompletionOption.ResponseHeadersRead, linked.Token);
+            RequireCalledHost(response, operation);
             var text = await ReadBoundedAsync(response.Content, operation, linked.Token);
             if (response.IsSuccessStatusCode)
             {
@@ -214,11 +215,38 @@ internal sealed class SquareApiClient : ISquareApi
         catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
         {
             // Only the timeout fired: the caller did not cancel.
-            throw Fail(operation, SquareFailureKind.Timeout, ex);
+            throw Fail(operation, SquareFailureKind.Timeout);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or IOException)
         {
-            throw Fail(operation, SquareFailureKind.Transport, ex);
+            // An IOException is what the body stream raises when the connection breaks while the body is read, after
+            // the headers have arrived: the same failure as one before them. Only the type name is kept; the text of
+            // a network exception can carry parts of the request.
+            _logger.LogWarning(
+                "Square {Operation} failed: {Kind}, {Reason}",
+                operation,
+                SquareFailureKind.Transport,
+                ex.GetType().Name);
+            throw new SquareApiException(operation, SquareFailureKind.Transport);
+        }
+    }
+
+    /// <summary>
+    /// Checks that the answer came from the host that was called, before any of its body is read, so a redirect to
+    /// another host cannot feed the plugin a body or a payment link.
+    /// </summary>
+    /// <param name="response">The answer, whose headers have been read.</param>
+    /// <param name="operation">What is being done, for the error message.</param>
+    /// <exception cref="SquareApiException">The answer was served from another scheme or host.</exception>
+    private void RequireCalledHost(HttpResponseMessage response, string operation)
+    {
+        var called = new Uri(_baseAddress);
+        var served = response.RequestMessage?.RequestUri;
+        if (served is null
+            || !string.Equals(served.Scheme, called.Scheme, StringComparison.Ordinal)
+            || !string.Equals(served.Host, called.Host, StringComparison.OrdinalIgnoreCase))
+        {
+            throw Fail(operation, SquareFailureKind.ForeignAddress);
         }
     }
 
@@ -257,12 +285,11 @@ internal sealed class SquareApiClient : ISquareApi
     /// <summary>Logs a failure that was not a refusal and builds its exception.</summary>
     /// <param name="operation">What was being done.</param>
     /// <param name="kind">Why the call failed.</param>
-    /// <param name="innerException">The exception that caused the failure, if any.</param>
     /// <returns>The exception, for the caller to throw.</returns>
-    private SquareApiException Fail(string operation, SquareFailureKind kind, Exception? innerException = null)
+    private SquareApiException Fail(string operation, SquareFailureKind kind)
     {
         _logger.LogWarning("Square {Operation} failed: {Kind}", operation, kind);
-        return new SquareApiException(operation, kind, innerException: innerException);
+        return new SquareApiException(operation, kind);
     }
 
     /// <summary>Builds the exception for a failure answer, taking only the first error code from the body.</summary>
@@ -284,6 +311,19 @@ internal sealed class SquareApiClient : ISquareApi
         }
 
         _logger.LogWarning("Square {Operation} answered HTTP {Status} {Code}", operation, (int)status, code);
-        return new SquareApiException(operation, SquareFailureKind.Refused, status, code);
+        return new SquareApiException(operation, KindOf(status), status, code);
+    }
+
+    /// <summary>Tells the kind of failure an HTTP status is: too many calls, a fault of Square, or a refusal.</summary>
+    /// <param name="status">The HTTP status of a failure answer.</param>
+    /// <returns>The kind.</returns>
+    private static SquareFailureKind KindOf(HttpStatusCode status)
+    {
+        return status switch
+        {
+            HttpStatusCode.TooManyRequests => SquareFailureKind.RateLimited,
+            >= HttpStatusCode.InternalServerError => SquareFailureKind.ServerError,
+            _ => SquareFailureKind.Refused,
+        };
     }
 }
