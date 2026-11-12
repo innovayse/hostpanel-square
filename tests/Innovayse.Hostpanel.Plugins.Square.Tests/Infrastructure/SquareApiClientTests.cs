@@ -374,11 +374,11 @@ public sealed class SquareApiClientTests
     {
         var content = new UnknownLengthContent(OrderOfSize(1024 * 1024 + 1));
         var client = CreateClient(new ContentHttpMessageHandler(content));
+        Assert.Null(content.Headers.ContentLength);
 
         var ex = await Assert.ThrowsAsync<SquareApiException>(
             () => client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None));
 
-        Assert.Null(content.Headers.ContentLength);
         Assert.Equal(SquareFailureKind.TooLarge, ex.Kind);
         var warning = Assert.Single(_logger.Entries);
         Assert.Equal("Square get order failed: TooLarge", warning.Message);
