@@ -212,7 +212,7 @@ internal sealed class SquareApiClient : ISquareApi
 
             throw Failure(operation, response.StatusCode, text);
         }
-        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
             // Only the timeout fired: the caller did not cancel.
             throw Fail(operation, SquareFailureKind.Timeout);
