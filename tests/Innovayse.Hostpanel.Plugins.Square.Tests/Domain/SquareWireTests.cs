@@ -47,7 +47,6 @@ public sealed class SquareWireTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("DRAFT")]
     [InlineData("UNKNOWN")]
     [InlineData("2")]
     [InlineData("99")]

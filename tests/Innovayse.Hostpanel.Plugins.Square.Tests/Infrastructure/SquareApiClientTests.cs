@@ -724,8 +724,8 @@ public sealed class SquareApiClientTests
             HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, SquareSamples.Order("OPEN", version: 7));
         var client = CreateClient(handler);
 
-        var withVersion = await client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
         handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, SquareSamples.Order("OPEN"));
+        var withVersion = await client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
         var without = await client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
 
         Assert.Equal(7, withVersion.Version);

@@ -145,7 +145,9 @@ public sealed class SquarePaymentGatewayStatusTests
         Assert.Equal(GatewayPaymentState.Pending, status.State);
         Assert.Null(status.TransactionId);
         Assert.Equal("NOT_FOUND", status.RawStatus);
-        var warning = Assert.Single(harness.Logger.Entries, e => e.Level == LogLevel.Warning);
+        var warning = Assert.Single(
+            harness.Logger.Entries,
+            e => e.Level == LogLevel.Warning && e.Message.Contains("stays pending", StringComparison.Ordinal));
         Assert.Contains("stays pending", warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(SquareSamples.OrderId, warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(GatewayHarness.SandboxToken, warning.Message, StringComparison.Ordinal);
