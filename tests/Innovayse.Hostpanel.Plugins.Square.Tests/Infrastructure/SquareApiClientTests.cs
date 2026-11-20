@@ -2,9 +2,9 @@ using System.Net;
 using Hostpanel.Sdk.Plugins.Http;
 using Innovayse.Hostpanel.Plugins.Square.Domain;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Tests.Support;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
@@ -202,6 +202,8 @@ public sealed class SquareApiClientTests
             SquareSamples.Instruction(),
             SquareCurrencies.FromAlpha("USD")!,
             GatewayHarness.SandboxLocation,
+            null,
+            null,
             "key-1",
             CancellationToken.None);
 
@@ -613,5 +615,120 @@ public sealed class SquareApiClientTests
                 GatewayHarness.SandboxToken,
                 _logger,
                 _time));
+    }
+
+    /// <summary>The create call carries the payer's address and the support address when it is given them.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentLinkAsync_WithEmails_SendsThemInTheirMembers()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Post, SquareSamples.PaymentLinksPath, HttpStatusCode.OK, SquareSamples.PaymentLink());
+
+        await CreateClient(handler).CreatePaymentLinkAsync(
+            SquareSamples.Instruction(),
+            SquareCurrencies.FromAlpha("USD")!,
+            GatewayHarness.SandboxLocation,
+            "payer@example.org",
+            "help@example.org",
+            "key-1",
+            CancellationToken.None);
+
+        var body = Assert.Single(handler.Requests).Read<SquarePaymentLinkRequestWire>();
+        Assert.Equal("payer@example.org", body.PrePopulatedData?.BuyerEmail);
+        Assert.Equal("help@example.org", body.CheckoutOptions.MerchantSupportEmail);
+    }
+
+    /// <summary>The location is read from its own path and its status, currency and capabilities are kept.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetLocationAsync_Location_ReadsStatusCurrencyAndCapabilities()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get,
+            SquareSamples.LocationPath,
+            HttpStatusCode.OK,
+            SquareSamples.Location(capabilities: ["CREDIT_CARD_PROCESSING"]));
+
+        var location = await CreateClient(handler).GetLocationAsync(
+            GatewayHarness.SandboxLocation, CancellationToken.None);
+
+        Assert.Equal(GatewayHarness.SandboxLocation, location.Id);
+        Assert.Equal(SquareLocationStatus.Active, location.Kind);
+        Assert.Equal("USD", location.CurrencyCode);
+        Assert.Equal(new[] { "CREDIT_CARD_PROCESSING" }, location.Capabilities.ToArray());
+        Assert.Equal("Bearer " + GatewayHarness.SandboxToken, Assert.Single(handler.Requests).Headers["Authorization"]);
+    }
+
+    /// <summary>A location answered without capabilities has an empty list, never a missing one.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetLocationAsync_NoCapabilities_GivesAnEmptyList()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, SquareSamples.LocationPath, HttpStatusCode.OK, SquareSamples.Location());
+
+        var location = await CreateClient(handler).GetLocationAsync(
+            GatewayHarness.SandboxLocation, CancellationToken.None);
+
+        Assert.Empty(location.Capabilities);
+    }
+
+    /// <summary>The cancel call is a PUT of the new state at the version that was read, with its key.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CancelOrderAsync_Order_SendsTheStateTheVersionAndTheKey()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Put, SquareSamples.OrderPath, HttpStatusCode.OK, SquareSamples.Order("CANCELED", version: 8));
+
+        var order = await CreateClient(handler).CancelOrderAsync(
+            SquareSamples.OrderId, 7, GatewayHarness.SandboxLocation, "key-1", CancellationToken.None);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Put, request.Method);
+        var body = request.Read<SquareOrderUpdateRequestWire>();
+        Assert.Equal("key-1", body.IdempotencyKey);
+        Assert.Equal(new SquareOrderUpdateWire(GatewayHarness.SandboxLocation, 7, "CANCELED"), body.Order);
+        Assert.Equal(SquareOrderState.Canceled, order.Kind);
+        Assert.Equal(8, order.Version);
+    }
+
+    /// <summary>A refused cancel is a typed failure that holds no text of the answer.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CancelOrderAsync_Refused_IsATypedFailureWithoutTheDetail()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Put, SquareSamples.OrderPath, HttpStatusCode.Conflict, SquareSamples.Error("VERSION_MISMATCH"));
+
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
+            () => CreateClient(handler).CancelOrderAsync(
+                SquareSamples.OrderId, 7, GatewayHarness.SandboxLocation, "key-1", CancellationToken.None));
+
+        Assert.Equal(SquareFailureKind.Refused, ex.Kind);
+        Assert.Contains("VERSION_MISMATCH", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(SquareSamples.Detail, ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The version of an order is read when Square sends it, and is missing when it does not.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetOrderAsync_Version_IsReadWhenSent()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, SquareSamples.Order("OPEN", version: 7));
+        var client = CreateClient(handler);
+
+        handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, SquareSamples.Order("OPEN"));
+        var withVersion = await client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
+        var without = await client.GetOrderAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal(7, withVersion.Version);
+        Assert.Null(without.Version);
     }
 }

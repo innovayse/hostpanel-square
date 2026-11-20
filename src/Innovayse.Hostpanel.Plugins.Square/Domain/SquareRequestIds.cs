@@ -10,6 +10,9 @@ internal static class SquareRequestIds
     /// <summary>The separator between the fields that are hashed; none of them can contain a line break.</summary>
     private const char FieldSeparator = '\n';
 
+    /// <summary>The word that keeps the key of a cancel apart from any key made from an order id alone.</summary>
+    private const string CancelWord = "cancel";
+
     /// <summary>
     /// Builds the key for creating a payment link. It is a digest of everything that goes into the link, so the same
     /// request repeated after a timeout returns the first link, while a request with a changed amount, currency,
@@ -25,6 +28,8 @@ internal static class SquareRequestIds
     /// <param name="description">
     /// The description the payer sees, or <see langword="null"/> when the order number stands in for it.
     /// </param>
+    /// <param name="buyerEmail">The address the page prefills, or <see langword="null"/> for none.</param>
+    /// <param name="merchantSupportEmail">The support address of the page, or <see langword="null"/> for none.</param>
     /// <returns>The key, 43 characters of URL-safe base64.</returns>
     public static string ForPaymentLink(
         string orderNumber,
@@ -32,7 +37,9 @@ internal static class SquareRequestIds
         string currencyAlpha,
         string locationId,
         string returnUrl,
-        string? description)
+        string? description,
+        string? buyerEmail = null,
+        string? merchantSupportEmail = null)
     {
         var text = string.Join(
             FieldSeparator,
@@ -41,8 +48,24 @@ internal static class SquareRequestIds
             currencyAlpha,
             locationId,
             returnUrl,
-            description ?? string.Empty);
+            description ?? string.Empty,
+            buyerEmail ?? string.Empty,
+            merchantSupportEmail ?? string.Empty);
         return Digest(text);
+    }
+
+    /// <summary>
+    /// Builds the key for cancelling an order at one version. The same cancel repeated after a timeout returns the
+    /// first answer; a cancel at another version is another call.
+    /// </summary>
+    /// <param name="orderId">The Square order id.</param>
+    /// <param name="version">The version of the order that is cancelled.</param>
+    /// <returns>The key, 43 characters of URL-safe base64.</returns>
+    /// <exception cref="ArgumentException"><paramref name="orderId"/> is null, empty or white space.</exception>
+    public static string ForCancel(string orderId, long version)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(orderId);
+        return Digest(string.Join(FieldSeparator, CancelWord, orderId, version.ToString(CultureInfo.InvariantCulture)));
     }
 
     /// <summary>

@@ -1,12 +1,14 @@
+using System.Net;
 using Hostpanel.Sdk.Base;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Square.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Square.Domain;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Configuration;
-using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -15,11 +17,13 @@ namespace Innovayse.Hostpanel.Plugins.Square.Application;
 /// <summary>
 /// Square payment gateway plugin. A payment is a Square payment link the payer completes on Square's own hosted
 /// checkout page; the gateway order id is the id of the order Square creates for the link. The plugin reads the order
-/// and its payment when the host asks for the status, and refunds the payment on request. It has no webhook: settlement
-/// is the host's polling of <see cref="GetStatusAsync"/>, which always reads Square's own state. Configured from the
-/// admin Integrations page through the <c>integration:square:*</c> settings.
+/// and its payment when the host asks for the status, and refunds the payment on request. An order that is still open
+/// with nothing paid can be cancelled, so an old link no longer pays an invoice that was cancelled, and the check
+/// behind the Test Connection button reads the location of the settings. It has no webhook: settlement is the host's
+/// polling of <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads Square's own state.
+/// Configured from the admin Integrations page through the <c>integration:square:*</c> settings.
 /// </summary>
-public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
+public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlugin, IPluginStatus
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "square";
@@ -78,7 +82,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// The order number is blank, or the return URL is not an absolute https address.
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">The amount is not above zero.</exception>
-    /// <exception cref="InvalidOperationException">A setting of the mode is missing or not understood.</exception>
+    /// <exception cref="SquareRefusalException">A setting of the mode is missing or not understood.</exception>
     /// <exception cref="SquareApiException">
     /// Square refused the call, could not be reached, named a checkout page that is not its own, or named no order.
     /// </exception>
@@ -98,6 +102,8 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         var mode = ConfiguredMode();
         var currency = ConfiguredCurrency();
         var locationId = ConfiguredLocationId(mode);
+        var supportEmail = ConfiguredSupportEmail();
+        var buyerEmail = SquareBuyerEmails.Normalize(instruction.PayerEmail);
         var client = CreateClient(mode);
         var key = SquareRequestIds.ForPaymentLink(
             instruction.OrderNumber,
@@ -105,8 +111,11 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
             currency.Alpha,
             locationId,
             instruction.ReturnUrl,
-            instruction.Description);
-        var link = await client.CreatePaymentLinkAsync(instruction, currency, locationId, key, ct);
+            instruction.Description,
+            buyerEmail,
+            supportEmail);
+        var link = await client.CreatePaymentLinkAsync(
+            instruction, currency, locationId, buyerEmail, supportEmail, key, ct);
 
         if (string.IsNullOrEmpty(link.OrderId))
         {
@@ -123,7 +132,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     }
 
     /// <inheritdoc/>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="SquareRefusalException">
     /// Square does not know the order in this mode, but does in the other mode, or a setting of the mode is missing.
     /// </exception>
     /// <exception cref="SquareApiException">
@@ -145,12 +154,118 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         {
             await ThrowWhenInTheOtherModeAsync(mode, gatewayOrderId, ct);
 
-            // The order is unknown to Square: treated as declined, like a payment that never completed.
-            return new GatewayPaymentStatus(GatewayPaymentState.Declined, null, ex.Code);
+            // A 404 is also what a rotated or wrong token answers for an order it cannot see, and the host cannot undo
+            // a decline. So the payment stays pending, which only asks again, and the warning says why.
+            _logger.LogWarning("Square does not know the order in {Mode} mode, so the payment stays pending", mode);
+            return new GatewayPaymentStatus(GatewayPaymentState.Pending, null, ex.Code);
         }
 
         var settlement = await ReadSettlementAsync(client, order, gatewayOrderId, ct);
         return SquarePaymentStatusMapper.Map(order, settlement, gatewayOrderId, _logger);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The check behind the Test Connection button: it reads the location of the settings with the saved token. A
+    /// token Square rejects, a location it does not know or that is not active, and a currency setting that differs
+    /// from the currency of the location are unavailable, because each stops every payment; a location that cannot take
+    /// cards is degraded. A setting that is missing or wrong is unavailable too. The detail names the mode and the
+    /// setting, never the token or a body.
+    /// </remarks>
+    public async Task<PluginStatusReport> GetStatusAsync(CancellationToken ct)
+    {
+        SquareMode mode;
+        SquareCurrency currency;
+        string locationId;
+        ISquareApi client;
+        try
+        {
+            mode = ConfiguredMode();
+            currency = ConfiguredCurrency();
+            locationId = ConfiguredLocationId(mode);
+            client = CreateClient(mode);
+            _ = ConfiguredSupportEmail();
+        }
+        catch (SquareRefusalException ex)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, ex.Message);
+        }
+
+        SquareLocation location;
+        try
+        {
+            location = await client.GetLocationAsync(locationId, ct);
+        }
+        catch (SquareApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            return new PluginStatusReport(
+                PluginHealth.Unavailable, $"Square rejected the access token for the {SquareModes.Name(mode)} mode.");
+        }
+        catch (SquareApiException ex) when (ex.IsNotFound)
+        {
+            return new PluginStatusReport(
+                PluginHealth.Unavailable, $"Square does not know the location of the {SquareModes.Name(mode)} mode.");
+        }
+        catch (SquareApiException ex)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, $"Square could not be asked: {ex.Message}");
+        }
+
+        return ReportOf(location, locationId, currency, mode);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Cancels the order of the payment link, so a link that was never paid cannot pay an invoice that was cancelled or
+    /// paid another way (a link does not expire by itself). Only an unpaid order, open or still a draft, with nothing paid on it is cancelled; an
+    /// order that was paid, or is of a state the plugin does not know, is not cancellable, and the money, if any, goes
+    /// back through a refund. A repeat answers <see cref="PaymentCancelOutcome.AlreadyCancelled"/>.
+    /// </remarks>
+    /// <exception cref="SquareRefusalException">
+    /// A setting of the mode is missing, the order exists in the other mode, or Square did not cancel the order.
+    /// </exception>
+    /// <exception cref="SquareApiException">Square refused a call or could not be reached.</exception>
+    public async Task<PaymentCancelResult> CancelPaymentAsync(string gatewayOrderId, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(gatewayOrderId);
+
+        var mode = ConfiguredMode();
+        var locationId = ConfiguredLocationId(mode);
+        var client = CreateClient(mode);
+        SquareOrder order;
+        try
+        {
+            order = await client.GetOrderAsync(gatewayOrderId, ct);
+        }
+        catch (SquareApiException ex) when (ex.IsNotFound)
+        {
+            await ThrowWhenInTheOtherModeAsync(mode, gatewayOrderId, ct);
+            return new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null);
+        }
+
+        if (!order.IsFor(gatewayOrderId))
+        {
+            return new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, null);
+        }
+
+        if (order.Kind == SquareOrderState.Canceled)
+        {
+            return new PaymentCancelResult(PaymentCancelOutcome.AlreadyCancelled, order.Id);
+        }
+
+        if (order.CancellableVersion() is not { } version)
+        {
+            return new PaymentCancelResult(PaymentCancelOutcome.NotCancellable, order.Id);
+        }
+
+        var cancelled = await client.CancelOrderAsync(
+            gatewayOrderId, version, locationId, SquareRequestIds.ForCancel(gatewayOrderId, version), ct);
+        if (!cancelled.IsFor(gatewayOrderId) || cancelled.Kind != SquareOrderState.Canceled)
+        {
+            throw new SquareRefusalException(SquareRefusalKind.CancelNotAccepted);
+        }
+
+        return new PaymentCancelResult(PaymentCancelOutcome.Cancelled, order.Id);
     }
 
     /// <inheritdoc/>
@@ -181,7 +296,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// <exception cref="ArgumentOutOfRangeException">
     /// The amount is not above zero or the earlier total is negative.
     /// </exception>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="SquareRefusalException">
     /// The order is not proven paid, the refunded total cannot be read, a refund the total covers cannot be found, or
     /// Square did not accept the refund or answered it without an id.
     /// </exception>
@@ -199,17 +314,15 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         var client = CreateClient(ConfiguredMode());
         var order = await client.GetOrderAsync(instruction.GatewayOrderId, ct);
         var settlement = await ReadSettlementAsync(client, order, instruction.GatewayOrderId, ct)
-            ?? throw new InvalidOperationException("Square: the order is not proven paid, so it cannot be refunded.");
+            ?? throw new SquareRefusalException(SquareRefusalKind.OrderNotPaid);
         var refundedMinor = settlement.RefundedMinor
-            ?? throw new InvalidOperationException(
-                "Square: the refunded total of the payment cannot be read, so the refund is not sent.");
+            ?? throw new SquareRefusalException(SquareRefusalKind.RefundedTotalUnreadable);
 
         // Both figures are not negative, so the subtraction cannot overflow.
         if (refundedMinor - instruction.AlreadyRefundedMinor >= instruction.AmountMinor)
         {
             var earlier = await FindRefundAsync(client, settlement, instruction.RefundId, ct)
-                ?? throw new InvalidOperationException(
-                    "Square: the refund was made already but its id cannot be found, so nothing is sent.");
+                ?? throw new SquareRefusalException(SquareRefusalKind.RefundNotFound);
             _logger.LogInformation(
                 "Square refund {RefundId} of payment {PaymentId} skipped: {RefundedMinor} refunded covers "
                 + "{AlreadyRefundedMinor} before plus {AmountMinor}, answered refund {SquareRefundId}",
@@ -233,21 +346,50 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         {
             _logger.LogWarning(
                 "Square refund of payment {PaymentId} ended with status {Status}", settlement.PaymentId, refund.Kind);
-            throw new InvalidOperationException(
-                $"Square: the refund of payment {settlement.PaymentId} was not made, "
-                + $"Square reports it as {refund.Kind}.");
+            throw new SquareRefusalException(
+                SquareRefusalKind.RefundNotAccepted, settlement.PaymentId, refund.Kind.ToString());
         }
 
         if (string.IsNullOrEmpty(refund.Id))
         {
             _logger.LogWarning(
                 "Square refund of payment {PaymentId} was accepted without a refund id", settlement.PaymentId);
-            throw new InvalidOperationException(
-                $"Square: the refund of payment {settlement.PaymentId} came back without a refund id, "
-                + "so it cannot be confirmed.");
+            throw new SquareRefusalException(SquareRefusalKind.RefundWithoutId, settlement.PaymentId);
         }
 
         return refund.Id;
+    }
+
+    /// <summary>Judges the location of the settings against what the settings say.</summary>
+    /// <param name="location">The location as Square reports it.</param>
+    /// <param name="locationId">The location id of the settings.</param>
+    /// <param name="currency">The currency of the settings.</param>
+    /// <param name="mode">The mode the plugin is set to.</param>
+    /// <returns>
+    /// Unavailable for a location that is not the one asked for, is not active or charges in another currency than the
+    /// settings; degraded for one that cannot take card payments; healthy otherwise.
+    /// </returns>
+    private static PluginStatusReport ReportOf(
+        SquareLocation location, string locationId, SquareCurrency currency, SquareMode mode)
+    {
+        var name = SquareModes.Name(mode);
+        if (!location.IsFor(locationId) || location.Kind != SquareLocationStatus.Active)
+        {
+            return new PluginStatusReport(PluginHealth.Unavailable, $"The location of the {name} mode is not active.");
+        }
+
+        if (!location.Charges(currency))
+        {
+            return new PluginStatusReport(
+                PluginHealth.Unavailable,
+                $"The location of the {name} mode charges in {location.CurrencyCode}, "
+                + $"but the currency setting is {currency.Alpha}.");
+        }
+
+        return location.TakesCards()
+            ? new PluginStatusReport(PluginHealth.Healthy, $"Square accepted the access token for the {name} mode.")
+            : new PluginStatusReport(
+                PluginHealth.Degraded, $"The location of the {name} mode cannot take card payments.");
     }
 
     /// <summary>
@@ -309,7 +451,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// <param name="orderId">The Square order id.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>A task that completes when the check is done.</returns>
-    /// <exception cref="InvalidOperationException">The order exists in the other mode.</exception>
+    /// <exception cref="SquareRefusalException">The order exists in the other mode.</exception>
     /// <exception cref="SquareApiException">
     /// Square refused the look in the other mode for a reason other than a missing order, or could not be reached.
     /// </exception>
@@ -330,9 +472,8 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
             return;
         }
 
-        throw new InvalidOperationException(
-            $"Square: the order exists in {SquareModes.Name(other)} mode, but the plugin is set to "
-            + $"{SquareModes.Name(mode)} mode. Set the 'mode' setting to match the order.");
+        throw new SquareRefusalException(
+            SquareRefusalKind.ModeMismatch, SquareModes.Name(other), SquareModes.Name(mode));
     }
 
     /// <summary>
@@ -341,19 +482,19 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// </summary>
     /// <param name="mode">The mode whose token authorises the calls.</param>
     /// <returns>A configured <see cref="ISquareApi"/>.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="SquareRefusalException">
     /// The token of the mode is missing or is not fit for a header.
     /// </exception>
     private ISquareApi CreateClient(SquareMode mode)
     {
         var settingKey = SquareConfigKeys.AccessToken(mode);
         var token = ConfiguredAccessToken(mode)
-            ?? throw new InvalidOperationException($"Square: '{settingKey}' setting is required.");
+            ?? throw new SquareRefusalException(SquareRefusalKind.SettingMissing, settingKey);
 
         // A malformed token is refused before any call; the message names the setting, never the token.
         if (!SquareAccessTokens.IsWellFormed(token))
         {
-            throw new InvalidOperationException($"Square: the '{settingKey}' setting is not a valid access token.");
+            throw new SquareRefusalException(SquareRefusalKind.AccessTokenInvalid, settingKey);
         }
 
         return new SquareApiClient(_http, mode, token, _logger, _time);
@@ -371,31 +512,46 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
     /// <summary>Reads the location id of a mode, without the spaces a pasted id often carries.</summary>
     /// <param name="mode">The mode.</param>
     /// <returns>The trimmed location id.</returns>
-    /// <exception cref="InvalidOperationException">The setting of the mode is empty.</exception>
+    /// <exception cref="SquareRefusalException">The setting of the mode is empty.</exception>
     private string ConfiguredLocationId(SquareMode mode)
     {
         var settingKey = SquareConfigKeys.LocationId(mode);
         var value = GetConfig(settingKey)?.Trim();
         return string.IsNullOrEmpty(value)
-            ? throw new InvalidOperationException($"Square: '{settingKey}' setting is required.")
+            ? throw new SquareRefusalException(SquareRefusalKind.SettingMissing, settingKey)
             : value;
     }
 
     /// <summary>
-    /// Reads the <c>mode</c> setting; an empty one means the sandbox, so a half-configured plugin moves no real money.
+    /// Reads the <c>mode</c> setting through <see cref="SquareModes.FromSetting(string?)"/>, which reads an empty value as the sandbox, so a half-configured plugin moves no real money.
     /// </summary>
     /// <returns>The mode.</returns>
-    /// <exception cref="InvalidOperationException">The setting holds something other than a mode name.</exception>
+    /// <exception cref="SquareRefusalException">The setting holds something other than a mode name.</exception>
     private SquareMode ConfiguredMode()
     {
         return SquareModes.FromSetting(GetConfig(SquareConfigKeys.Mode))
-            ?? throw new InvalidOperationException(
-                $"Square: the '{SquareConfigKeys.Mode}' setting must be {SquareModes.ExpectedValues()}.");
+            ?? throw new SquareRefusalException(SquareRefusalKind.ModeSettingInvalid, SquareConfigKeys.Mode);
+    }
+
+    /// <summary>Reads the address the checkout page shows for questions about a payment.</summary>
+    /// <returns>The address, or <see langword="null"/> while the setting is empty.</returns>
+    /// <exception cref="SquareRefusalException">The setting holds something that is not an e-mail address.</exception>
+    private string? ConfiguredSupportEmail()
+    {
+        var saved = GetConfig(SquareConfigKeys.MerchantSupportEmail);
+        if (string.IsNullOrWhiteSpace(saved))
+        {
+            return null;
+        }
+
+        return SquareBuyerEmails.Normalize(saved)
+            ?? throw new SquareRefusalException(
+                SquareRefusalKind.EmailSettingInvalid, SquareConfigKeys.MerchantSupportEmail);
     }
 
     /// <summary>Reads the <c>currency</c> setting, defaulting to US dollars.</summary>
     /// <returns>The currency.</returns>
-    /// <exception cref="InvalidOperationException">
+    /// <exception cref="SquareRefusalException">
     /// The setting names a currency the plugin does not charge in.
     /// </exception>
     private SquareCurrency ConfiguredCurrency()
@@ -403,6 +559,6 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentPlugin
         var raw = GetConfig(SquareConfigKeys.Currency);
         var alpha = string.IsNullOrWhiteSpace(raw) ? DefaultCurrency : raw.Trim();
         return SquareCurrencies.FromAlpha(alpha)
-            ?? throw new InvalidOperationException($"Square: '{alpha}' is not a currency this plugin charges in.");
+            ?? throw new SquareRefusalException(SquareRefusalKind.UnsupportedCurrency, alpha);
     }
 }

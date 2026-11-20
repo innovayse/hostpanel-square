@@ -24,6 +24,12 @@ internal static class SquareSamples
     /// <summary>The path of the sample order.</summary>
     public const string OrderPath = "/v2/orders/" + OrderId;
 
+    /// <summary>The path of the sandbox location every harness is configured with.</summary>
+    public const string LocationPath = "/v2/locations/" + GatewayHarness.SandboxLocation;
+
+    /// <summary>The version the sample open order carries.</summary>
+    public const long OrderVersion = 7;
+
     /// <summary>The path of the sample payment.</summary>
     public const string PaymentPath = "/v2/payments/" + PaymentId;
 
@@ -48,10 +54,12 @@ internal static class SquareSamples
     /// <summary>Builds the sample payment instruction.</summary>
     /// <param name="description">The description, or <see langword="null"/> for none.</param>
     /// <param name="amountMinor">The amount in minor units.</param>
+    /// <param name="payerEmail">The e-mail address of the payer, or <see langword="null"/> when none is known.</param>
     /// <returns>The instruction.</returns>
-    public static PaymentInstruction Instruction(string? description = "Hosting, one month", long amountMinor = 1050)
+    public static PaymentInstruction Instruction(
+        string? description = "Hosting, one month", long amountMinor = 1050, string? payerEmail = null)
     {
-        return new PaymentInstruction("INV-1", amountMinor, ReturnUrl, description, "en");
+        return new PaymentInstruction("INV-1", amountMinor, ReturnUrl, description, "en", false, null, payerEmail);
     }
 
     /// <summary>Builds the sample refund instruction for the sample order.</summary>
@@ -80,13 +88,38 @@ internal static class SquareSamples
     /// <param name="state">The order state word.</param>
     /// <param name="paymentIds">The payment id of each tender; none leaves the tenders out.</param>
     /// <param name="id">The order id the answer carries.</param>
+    /// <param name="version">The version of the order, or <see langword="null"/> to leave it out.</param>
     /// <returns>The JSON.</returns>
-    public static string Order(string state, string[]? paymentIds = null, string id = OrderId)
+    public static string Order(
+        string state, string[]? paymentIds = null, string id = OrderId, long? version = null)
     {
         var tenders = paymentIds is null
             ? string.Empty
             : ",\"tenders\":[" + string.Join(",", paymentIds.Select(Tender)) + "]";
-        return "{\"order\":{\"id\":\"" + id + "\",\"state\":\"" + state + "\"" + tenders + "}}";
+        var versionMember = version is null
+            ? string.Empty
+            : ",\"version\":" + version.Value.ToString(CultureInfo.InvariantCulture);
+        return "{\"order\":{\"id\":\"" + id + "\",\"state\":\"" + state + "\"" + tenders + versionMember
+            + "}}";
+    }
+
+    /// <summary>Builds a retrieve-location answer.</summary>
+    /// <param name="status">The status word.</param>
+    /// <param name="currency">The currency code of the location.</param>
+    /// <param name="capabilities">The capability words; none leaves the member out.</param>
+    /// <param name="id">The location id the answer carries.</param>
+    /// <returns>The JSON.</returns>
+    public static string Location(
+        string status = "ACTIVE",
+        string currency = "USD",
+        string[]? capabilities = null,
+        string id = GatewayHarness.SandboxLocation)
+    {
+        var words = capabilities is null
+            ? string.Empty
+            : ",\"capabilities\":[" + string.Join(",", capabilities.Select(c => "\"" + c + "\"")) + "]";
+        return "{\"location\":{\"id\":\"" + id + "\",\"status\":\"" + status + "\",\"currency\":\""
+            + currency + "\"" + words + "}}";
     }
 
     /// <summary>Builds a completed order paid by the sample payment.</summary>

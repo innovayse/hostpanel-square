@@ -2,8 +2,8 @@
   <PropertyGroup>
     <AssemblyName>Innovayse.Hostpanel.Plugins.Square</AssemblyName>
     <RootNamespace>Innovayse.Hostpanel.Plugins.Square</RootNamespace>
-    <Version>1.0.1</Version>
-    <Description>Square payment gateway plugin for Hostpanel: hosted checkout and refunds.</Description>
+    <Version>1.1.0</Version>
+    <Description>Square payment gateway plugin for Hostpanel: hosted checkout, refunds, cancelling and a connection check.</Description>
   </PropertyGroup>
 
   <ItemGroup>

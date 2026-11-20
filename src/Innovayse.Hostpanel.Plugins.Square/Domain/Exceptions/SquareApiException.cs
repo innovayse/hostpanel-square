@@ -1,7 +1,7 @@
 using System.Net;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 
-namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
+namespace Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 
 /// <summary>
 /// A call to Square failed: Square refused it, limited it or failed, answered with something unreadable or too long,

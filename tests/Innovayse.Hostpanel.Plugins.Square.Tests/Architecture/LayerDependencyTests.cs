@@ -59,6 +59,21 @@ public sealed class LayerDependencyTests
         Assert.Empty(offences);
     }
 
+    /// <summary>
+    /// Every failure exception of the plugin lives in one place, <c>Domain/Exceptions</c>, so Application can name the
+    /// failures it throws without reaching Infrastructure, and Infrastructure holds none.
+    /// </summary>
+    [Fact]
+    public void Exceptions_AllLiveInDomainExceptions()
+    {
+        var exceptions = PluginAssembly.GetTypes()
+            .Where(t => IsUnder(t.Namespace, Root) && typeof(Exception).IsAssignableFrom(t))
+            .ToList();
+
+        Assert.NotEmpty(exceptions);
+        Assert.All(exceptions, t => Assert.Equal(Root + ".Domain.Exceptions", t.Namespace));
+    }
+
     /// <summary>Infrastructure implements the ports of Application and never reaches back to the entry point.</summary>
     [Fact]
     public void Infrastructure_Types_DoNotReferenceTheEntryPoint()

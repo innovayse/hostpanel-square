@@ -21,6 +21,9 @@ internal static class SquareEndpoints
     /// <summary>The payments collection.</summary>
     private const string Payments = "/v2/payments";
 
+    /// <summary>The locations collection.</summary>
+    private const string Locations = "/v2/locations";
+
     /// <summary>The sandbox API host.</summary>
     private const string SandboxHost = "https://connect.squareupsandbox.com";
 
@@ -42,6 +45,14 @@ internal static class SquareEndpoints
     public static string Order(string orderId)
     {
         return $"{Orders}/{Uri.EscapeDataString(orderId)}";
+    }
+
+    /// <summary>Gets the path of one location.</summary>
+    /// <param name="locationId">The Square location id; escaped so it can never change the path.</param>
+    /// <returns>The path.</returns>
+    public static string Location(string locationId)
+    {
+        return $"{Locations}/{Uri.EscapeDataString(locationId)}";
     }
 
     /// <summary>Gets the path of one payment.</summary>

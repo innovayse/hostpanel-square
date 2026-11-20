@@ -14,12 +14,12 @@ src/Innovayse.Hostpanel.Plugins.<Name>/
   plugin.json                  the manifest the host reads
   Domain/                      pure rules and value types: amounts, currencies, identifiers, statuses
     Enums/                     the enums, with explicit values where they are stored or sent
+    Exceptions/                every failure exception of the plugin, the vendor's refusals and its own
   Application/                 the entry point (<Name>PaymentGateway) and the behaviour it orchestrates
     Interfaces/                ports: the calls the plugin makes to the vendor, as I<Name>Api
   Infrastructure/              everything that touches the outside world
     Configuration/             setting keys and client options
     Dtos/                      the vendor's JSON shapes, mapped to Domain types before they leave
-    Exceptions/                typed vendor failures
 tests/Innovayse.Hostpanel.Plugins.<Name>.Tests/   mirrors src/, plus Architecture/ and Support/
 ```
 
@@ -31,7 +31,9 @@ compose itself. `Architecture/LayerDependencyTests` enforces this.
 ## The manifest (`plugin.json`)
 
 - `id` is the plugin id: lower case, digits and single hyphens, never changed after release.
-- `author` is `Innovayse`. `type` is `Payment`. `sdkVersion` matches the SDK the plugin builds against.
+- `author` is `Innovayse`. `type` is `Payment`. `sdkVersion` is the version of the manifest format the host accepts
+  (`1.0`), not the version of the `Hostpanel.Sdk` package; the package version is the one pinned in
+  `Directory.Packages.props`.
 - `entryPoint` is the full name of the gateway class,
   `Innovayse.Hostpanel.Plugins.<Name>.Application.<Name>PaymentGateway`, and must be updated if the class moves.
 - A webhook is a route under `api.callbacks` with the `endpoints` capability, received through `IPluginEndpoints` and answered with `PluginReply.Raw` as plain text. It has no permission and is not streaming; `PluginManifestTests` checks both.

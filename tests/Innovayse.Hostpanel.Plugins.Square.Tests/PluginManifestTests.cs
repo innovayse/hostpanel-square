@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
+using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Manifest;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Square.Application;
@@ -117,8 +118,10 @@ public sealed class PluginManifestTests
                 SquareConfigKeys.ProductionAccessToken,
                 SquareConfigKeys.SandboxLocationId,
                 SquareConfigKeys.ProductionLocationId,
+                SquareConfigKeys.MerchantSupportEmail,
             },
             key => Assert.False(settings[key].Required));
+        Assert.Equal(PluginSettingType.Text, settings[SquareConfigKeys.MerchantSupportEmail].Type);
 
         var mode = settings[SquareConfigKeys.Mode];
         Assert.Equal(PluginSettingType.Select, mode.Type);
@@ -141,6 +144,7 @@ public sealed class PluginManifestTests
             SquareConfigKeys.ProductionAccessToken,
             SquareConfigKeys.SandboxLocationId,
             SquareConfigKeys.ProductionLocationId,
+            SquareConfigKeys.MerchantSupportEmail,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);
@@ -267,6 +271,33 @@ public sealed class PluginManifestTests
                     Assert.DoesNotContain("https:", attribute.Value, StringComparison.OrdinalIgnoreCase);
                     Assert.DoesNotContain("data:", attribute.Value, StringComparison.OrdinalIgnoreCase);
                 }
+            }
+        }
+    }
+
+    /// <summary>The gateway can cancel an order and report its health, which the host finds by interface.</summary>
+    [Fact]
+    public void Gateway_OptionalInterfaces_AreImplemented()
+    {
+        Assert.True(typeof(IPaymentCancelPlugin).IsAssignableFrom(typeof(SquarePaymentGateway)));
+        Assert.True(typeof(IPluginStatus).IsAssignableFrom(typeof(SquarePaymentGateway)));
+    }
+
+    /// <summary>
+    /// The labels of the select options are keys of the locales, so a Russian or Armenian administrator reads them in
+    /// their language.
+    /// </summary>
+    [Fact]
+    public void Manifest_OptionLabels_AreLocaleKeys()
+    {
+        var manifest = Load();
+
+        var mode = manifest.GetSettings().Single(s => s.Key == SquareConfigKeys.Mode);
+        foreach (var option in mode.Options)
+        {
+            foreach (var locale in manifest.Locales.Values)
+            {
+                Assert.Contains(option.Label, locale.Keys);
             }
         }
     }

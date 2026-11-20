@@ -11,7 +11,12 @@ namespace Innovayse.Hostpanel.Plugins.Square.Domain;
 /// <param name="TenderPaymentIds">
 /// The payment id of each tender of the order, in order; <see langword="null"/> for a tender that names no payment.
 /// </param>
-internal sealed record SquareOrder(string? Id, string? State, IReadOnlyList<string?> TenderPaymentIds)
+/// <param name="Version">
+/// The version of the order, which a change must name so it never overwrites one made since; <see langword="null"/>
+/// when Square sent none.
+/// </param>
+internal sealed record SquareOrder(
+    string? Id, string? State, IReadOnlyList<string?> TenderPaymentIds, long? Version = null)
 {
     /// <summary>
     /// Gets the parsed state; a word the plugin does not act on reads as <see cref="SquareOrderState.Unknown"/>.
@@ -44,5 +49,17 @@ internal sealed record SquareOrder(string? Id, string? State, IReadOnlyList<stri
         }
 
         return string.IsNullOrEmpty(TenderPaymentIds[0]) ? null : TenderPaymentIds[0];
+    }
+
+    /// <summary>
+    /// Gets the version to cancel the order at, when the order can still be cancelled: it is open or still a draft (a
+    /// payment link order is a draft until the buyer opens the checkout page), nothing was paid on it, and Square told
+    /// its version. An order that is completed, already cancelled, tendered or of a state the
+    /// plugin does not know is left alone, because the money, if any, goes back through a refund.
+    /// </summary>
+    /// <returns>The version of the unpaid order, or <see langword="null"/> when it cannot be cancelled.</returns>
+    public long? CancellableVersion()
+    {
+        return Kind is SquareOrderState.Open or SquareOrderState.Draft && TenderPaymentIds.Count == 0 ? Version : null;
     }
 }

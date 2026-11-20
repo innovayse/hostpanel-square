@@ -2,9 +2,9 @@
   "manifestVersion": 2,
   "id": "square",
   "name": "Square",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "author": "Innovayse",
-  "description": "Payments on Square's hosted checkout page with the methods enabled on the account, and refunds.",
+  "description": "Payments on Square's hosted checkout page with the methods enabled on the account, a connection check, cancelling an unpaid link and refunds.",
   "type": "Payment",
   "category": "Payment Gateways",
   "color": "#000000",
@@ -28,8 +28,8 @@
       "default": "sandbox",
       "description": "setting.mode.help",
       "options": [
-        { "value": "sandbox", "label": "Sandbox (no real money)" },
-        { "value": "production", "label": "Production (real money)" }
+        { "value": "sandbox", "label": "setting.mode.sandbox" },
+        { "value": "production", "label": "setting.mode.production" }
       ]
     },
     {
@@ -61,6 +61,13 @@
       "description": "setting.productionLocationId.help"
     },
     {
+      "key": "merchant_support_email",
+      "label": "setting.merchantSupportEmail",
+      "type": "text",
+      "required": false,
+      "description": "setting.merchantSupportEmail.help"
+    },
+    {
       "key": "currency",
       "label": "setting.currency",
       "type": "select",
@@ -80,6 +87,10 @@
   "locales": {
     "en": {
       "setting.mode": "Mode",
+      "setting.mode.sandbox": "Sandbox (no real money)",
+      "setting.mode.production": "Production (real money)",
+      "setting.merchantSupportEmail": "Support e-mail",
+      "setting.merchantSupportEmail.help": "Optional. The address the checkout page shows for questions about a payment. Leave it empty to show none.",
       "setting.mode.help": "Sandbox moves no money. Use Production only after its token and location are saved.",
       "setting.sandboxAccessToken": "Sandbox access token",
       "setting.sandboxAccessToken.help": "The sandbox access token from the Square Developer Dashboard.",
@@ -94,6 +105,10 @@
     },
     "ru": {
       "setting.mode": "Режим",
+      "setting.mode.sandbox": "Sandbox (без реальных денег)",
+      "setting.mode.production": "Боевой режим (реальные деньги)",
+      "setting.merchantSupportEmail": "E-mail поддержки",
+      "setting.merchantSupportEmail.help": "Необязательно. Адрес, который страница оплаты показывает для вопросов по платежу. Оставьте пустым, чтобы ничего не показывать.",
       "setting.mode.help": "Sandbox не двигает деньги. Production включайте после сохранения токена и локации.",
       "setting.sandboxAccessToken": "Тестовый токен доступа",
       "setting.sandboxAccessToken.help": "Тестовый токен доступа из Square Developer Dashboard.",
@@ -108,6 +123,10 @@
     },
     "hy": {
       "setting.mode": "Ռեժիմ",
+      "setting.mode.sandbox": "Sandbox (առանց իրական գումարի)",
+      "setting.mode.production": "Իրական ռեժիմ (իրական գումար)",
+      "setting.merchantSupportEmail": "Աջակցության էլ. հասցե",
+      "setting.merchantSupportEmail.help": "Ըստ ցանկության։ Հասցեն, որը վճարման էջը ցույց է տալիս վճարման հարցերի համար։ Թողեք դատարկ՝ ոչինչ ցույց չտալու համար։",
       "setting.mode.help": "Sandbox-ը գումար չի տեղափոխում։ Production միացրեք թոքենն ու լոկացիան պահելուց հետո։",
       "setting.sandboxAccessToken": "Փորձնական մուտքի թոքեն",
       "setting.sandboxAccessToken.help": "Փորձնական մուտքի թոքենը Square Developer Dashboard-ից։",

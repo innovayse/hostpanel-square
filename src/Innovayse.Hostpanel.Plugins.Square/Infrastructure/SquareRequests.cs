@@ -14,6 +14,9 @@ internal static class SquareRequests
     /// <summary>The most characters Square takes for the note stored on the payment.</summary>
     private const int NoteMaxLength = 500;
 
+    /// <summary>The word of the order state that cancels an order, as the update-order call takes it.</summary>
+    private const string CanceledState = "CANCELED";
+
     /// <summary>
     /// Builds the create-payment-link body: one item on Square's own checkout page, with the payer returned to the
     /// host's URL whatever the outcome (the host reads the outcome from the status, not from the URL). The order number
@@ -22,10 +25,17 @@ internal static class SquareRequests
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>
     /// <param name="locationId">The Square location the payment is taken at.</param>
+    /// <param name="buyerEmail">The payer's address to prefill, or <see langword="null"/> to prefill nothing.</param>
+    /// <param name="merchantSupportEmail">The address the page shows for questions, or <see langword="null"/>.</param>
     /// <param name="idempotencyKey">The idempotency key of the call.</param>
     /// <returns>The JSON body.</returns>
     public static string CreatePaymentLink(
-        PaymentInstruction instruction, SquareCurrency currency, string locationId, string idempotencyKey)
+        PaymentInstruction instruction,
+        SquareCurrency currency,
+        string locationId,
+        string? buyerEmail,
+        string? merchantSupportEmail,
+        string idempotencyKey)
     {
         var name = string.IsNullOrWhiteSpace(instruction.Description)
             ? instruction.OrderNumber
@@ -36,8 +46,9 @@ internal static class SquareRequests
                 SquareText.Limit(name, NameMaxLength),
                 new SquareMoneyWire(instruction.AmountMinor, currency.Alpha),
                 locationId),
-            new SquareCheckoutOptionsWire(instruction.ReturnUrl),
-            SquareText.Limit(instruction.OrderNumber, NoteMaxLength));
+            new SquareCheckoutOptionsWire(instruction.ReturnUrl, merchantSupportEmail),
+            SquareText.Limit(instruction.OrderNumber, NoteMaxLength),
+            buyerEmail is null ? null : new SquarePrePopulatedDataWire(buyerEmail));
         return JsonSerializer.Serialize(body);
     }
 
@@ -55,6 +66,18 @@ internal static class SquareRequests
     {
         var body = new SquareRefundRequestWire(
             idempotencyKey, paymentId, new SquareMoneyWire(amountMinor, currency.Alpha), hostRefundId);
+        return JsonSerializer.Serialize(body);
+    }
+
+    /// <summary>Builds the body that cancels an order, at the version that was read.</summary>
+    /// <param name="locationId">The Square location the order belongs to.</param>
+    /// <param name="version">The version of the order that was read.</param>
+    /// <param name="idempotencyKey">The idempotency key of the call.</param>
+    /// <returns>The JSON body.</returns>
+    public static string CancelOrder(string locationId, long version, string idempotencyKey)
+    {
+        var body = new SquareOrderUpdateRequestWire(
+            idempotencyKey, new SquareOrderUpdateWire(locationId, version, CanceledState));
         return JsonSerializer.Serialize(body);
     }
 }
