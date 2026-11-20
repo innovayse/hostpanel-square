@@ -24,6 +24,9 @@ internal static class SquareConfigKeys
     /// <summary>The id of the production location payments are taken at.</summary>
     public const string ProductionLocationId = "production_location_id";
 
+    /// <summary>The address the checkout page shows for questions about a payment; optional.</summary>
+    public const string MerchantSupportEmail = "merchant_support_email";
+
     /// <summary>Gets the setting key that holds the access token of a mode.</summary>
     /// <param name="mode">The mode.</param>
     /// <returns>The setting key.</returns>

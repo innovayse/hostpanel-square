@@ -1,8 +1,8 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Square.Domain;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Tests.Support;
 using Microsoft.Extensions.Logging;
 
@@ -148,7 +148,7 @@ public sealed class SquarePaymentGatewayRefundTests
     {
         var harness = PaidHarness(refunded: 300);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
 
         Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
@@ -171,7 +171,7 @@ public sealed class SquarePaymentGatewayRefundTests
         harness.Handler.Reply(
             HttpMethod.Get, SquareSamples.RefundPath, HttpStatusCode.OK, SquareSamples.Refund(status, reason: reason));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
 
         Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
@@ -221,7 +221,7 @@ public sealed class SquarePaymentGatewayRefundTests
     {
         var harness = PaidHarness(refunded, currency);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
 
         Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
@@ -239,7 +239,7 @@ public sealed class SquarePaymentGatewayRefundTests
         harness.Handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, orderJson);
         harness.Handler.Reply(HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, paymentJson);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
 
         Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
@@ -278,7 +278,7 @@ public sealed class SquarePaymentGatewayRefundTests
         harness.Handler.Reply(
             HttpMethod.Post, SquareSamples.RefundsPath, HttpStatusCode.OK, SquareSamples.Refund(status));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
 
         Assert.Equal(
@@ -298,7 +298,7 @@ public sealed class SquarePaymentGatewayRefundTests
         harness.Handler.Reply(
             HttpMethod.Post, SquareSamples.RefundsPath, HttpStatusCode.OK, SquareSamples.Refund("PENDING", ""));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
 
         Assert.Equal(

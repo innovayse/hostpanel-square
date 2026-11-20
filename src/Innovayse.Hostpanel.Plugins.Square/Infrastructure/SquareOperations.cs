@@ -9,6 +9,12 @@ internal static class SquareOperations
     /// <summary>Reading an order.</summary>
     public const string GetOrder = "get order";
 
+    /// <summary>Reading a location.</summary>
+    public const string GetLocation = "get location";
+
+    /// <summary>Cancelling an order.</summary>
+    public const string CancelOrder = "cancel order";
+
     /// <summary>Reading a payment.</summary>
     public const string GetPayment = "get payment";
 

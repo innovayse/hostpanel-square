@@ -6,6 +6,27 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0]
+
+The version in `plugin.json` and the project is 1.1.0. The plugin is still built against `Hostpanel.Sdk` 3.7.0.
+
+### Added
+
+- `IPluginStatus`: the Test Connection button reads the location of the settings with the saved token. A rejected token, a location Square does not know or that is not active, and a currency setting that differs from the currency of the location are unavailable; a location that does not list card processing is degraded. A missing or wrong setting is named. The detail holds the mode and never a token or a body.
+- `IPaymentCancelPlugin`: an order that is still open, or still a draft because the buyer has not opened the payment link, with nothing paid on it is cancelled with the update order call, at the version that was read and under a key made from the order and its version, so an old payment link no longer pays an invoice that was cancelled. A paid order, one with a tender and one of a state the plugin does not know are not cancellable, a repeat answers already cancelled, and an answer that does not show the order cancelled is refused.
+- The e-mail address of the payer, `PaymentInstruction.PayerEmail`, prefills the checkout page as `pre_populated_data.buyer_email` when the host knows one and it can be sent as it is.
+- The new optional `merchant_support_email` setting is sent as `checkout_options.merchant_support_email`. A value that is not an address is refused before any call. Both addresses are part of the idempotency key of the link, so a changed address never meets Square's refusal of a reused key.
+- Order states `OPEN`, `DRAFT` and `CANCELED` and location status `ACTIVE` are read by their exact words.
+
+### Changed
+
+- The failures that were a plain `InvalidOperationException` thrown from the gateway are typed: `SquareRefusalException` carries a `SquareRefusalKind` (setting missing, mode invalid, token invalid, unsupported currency, mode mismatch, order not paid, refunded total unreadable, refund not found, refund not accepted, refund without id, cancel not accepted, e-mail setting invalid) and writes the sentence of each kind once. It still derives from `InvalidOperationException`, and the sentences are the ones the gateway wrote before.
+- The failure exceptions live in one layer, `Domain/Exceptions`: `SquareApiException` moved there from `Infrastructure/Exceptions`. An architecture test keeps every exception of the plugin in that namespace.
+- An order Square does not know (404 with the code `NOT_FOUND`) now stays pending and logs a warning, where it was declined. A rotated or wrong token answers the same, and the host cannot undo a decline. The mode mismatch check is unchanged.
+- A canceled order is now declined instead of pending, because a canceled order is never paid. A draft or open order stays pending.
+- The labels of the mode select are locale keys in English, Russian and Armenian.
+- `rules/plugin.md` states that the manifest `sdkVersion` is the manifest format version the host accepts and not the version of the SDK package.
+
 ## [1.0.1] - 2026-11-12
 
 ### Changed

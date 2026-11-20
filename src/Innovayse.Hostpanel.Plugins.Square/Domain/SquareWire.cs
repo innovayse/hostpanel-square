@@ -14,6 +14,16 @@ internal static class SquareWire
         new Dictionary<string, SquareOrderState>(StringComparer.Ordinal)
         {
             ["COMPLETED"] = SquareOrderState.Completed,
+            ["OPEN"] = SquareOrderState.Open,
+            ["CANCELED"] = SquareOrderState.Canceled,
+            ["DRAFT"] = SquareOrderState.Draft,
+        };
+
+    /// <summary>The words of Square that read as a location status; the member <c>Unknown</c> has none.</summary>
+    internal static readonly IReadOnlyDictionary<string, SquareLocationStatus> LocationStatusWords =
+        new Dictionary<string, SquareLocationStatus>(StringComparer.Ordinal)
+        {
+            ["ACTIVE"] = SquareLocationStatus.Active,
         };
 
     /// <summary>The words of Square that read as a payment status; the member <c>Unknown</c> has none.</summary>
@@ -51,6 +61,14 @@ internal static class SquareWire
     public static SquarePaymentStatus PaymentStatus(string? raw)
     {
         return Parse(raw, PaymentStatusWords, SquarePaymentStatus.Unknown);
+    }
+
+    /// <summary>Reads the status of a location with the rules of <see cref="OrderState"/>.</summary>
+    /// <param name="raw">The status word as Square sent it; may be <see langword="null"/>.</param>
+    /// <returns>The member the word names, or <see cref="SquareLocationStatus.Unknown"/>.</returns>
+    public static SquareLocationStatus LocationStatus(string? raw)
+    {
+        return Parse(raw, LocationStatusWords, SquareLocationStatus.Unknown);
     }
 
     /// <summary>Reads the status of a refund with the rules of <see cref="OrderState"/>.</summary>

@@ -12,10 +12,9 @@ internal static class SquarePaymentStatusMapper
     /// <summary>
     /// Maps an order. An order is paid only when it is the order that was asked for and the proof of its payment
     /// exists: a completed order paid by one completed payment of that order, with a known currency and a positive
-    /// whole amount. Everything else is pending, which credits nothing: an order Square has not finished, a state this
-    /// plugin does not know (a canceled order included, because this plugin has no documented guarantee that a canceled
-    /// order can never be paid, so it never declines one) and any answer that does not check out. Only an order Square
-    /// reports as not found is declined, by the gateway.
+    /// whole amount. A canceled order is declined, because a canceled order is never paid. Everything else is pending,
+    /// which credits nothing: an order Square has not finished (draft or open), a state this plugin does not know and
+    /// any answer that does not check out.
     /// </summary>
     /// <param name="order">The order as Square reports it.</param>
     /// <param name="settlement">
@@ -39,7 +38,8 @@ internal static class SquarePaymentStatusMapper
         return order.Kind switch
         {
             SquareOrderState.Completed => MapCompleted(order, settlement, requestedId, logger),
-            SquareOrderState.Unknown => Pending(order),
+            SquareOrderState.Canceled => new GatewayPaymentStatus(GatewayPaymentState.Declined, null, order.State),
+            SquareOrderState.Unknown or SquareOrderState.Open or SquareOrderState.Draft => Pending(order),
             _ => throw new ArgumentOutOfRangeException(nameof(order), order.Kind, "Unknown Square order state."),
         };
     }

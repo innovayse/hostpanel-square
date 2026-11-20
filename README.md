@@ -10,8 +10,8 @@ confirmed, see the [payment gateway guide](https://hostpanel.innovayse.com/docs/
 documentation.
 
 A payment gateway plugin for [Hostpanel](https://github.com/innovayse/hostpanel), owned and published by Innovayse.
-Clients pay an invoice on Square's own hosted checkout page; the plugin reports the state of the payment to the host and
-refunds a paid one on request. It is an external plugin: a separate .NET class library that references only the
+Clients pay an invoice on Square's own hosted checkout page; the plugin reports the state of the payment to the host,
+cancels an unpaid link on request and refunds a paid one on request. It is an external plugin: a separate .NET class library that references only the
 published `Hostpanel.Sdk` package.
 
 - Plugin id: `square`, type `Payment`, manifest version 2.
@@ -37,6 +37,9 @@ published `Hostpanel.Sdk` package.
   An address of the other mode, or any other address, fails the payment.
 - The `idempotency_key` is a digest of the order number, amount, currency, location, return address and description.
   A retry cannot create a second link, and a changed request never meets Square's refusal of a reused key.
+- The payer's e-mail address, when the host knows one and it can be sent as it is, goes as
+  `pre_populated_data.buyer_email`, and the `merchant_support_email` setting goes as
+  `checkout_options.merchant_support_email`. Both are part of the digest above.
 
 ### Read the status
 
@@ -46,13 +49,32 @@ published `Hostpanel.Sdk` package.
   a payment, and that payment is `COMPLETED`, settles that order, has a currency the plugin knows and a positive whole
   amount. The transaction is the payment id and the amount is the payment's `amount_money`, tips excluded.
 - Anything else that says completed is `Pending` and logs a warning, so it credits nothing.
-- Open, draft, canceled and unknown orders are `Pending`. A canceled order is not declined: nothing in this plugin
-  rests on a documented guarantee that a canceled Square order can never be paid, and declining is the one answer the
-  host cannot take back.
-- An order Square reports with HTTP 404 and the code `NOT_FOUND` is `Declined`, unless the access token of the other
-  mode is saved and knows the order: then the plugin raises a clear mode mismatch error.
+- Open, draft and unknown orders are `Pending`. A canceled order is `Declined`: a canceled order is never paid.
+- An order Square reports with HTTP 404 and the code `NOT_FOUND` stays `Pending`, with a warning in the log, unless the
+  access token of the other mode is saved and knows the order: then the plugin raises a clear mode mismatch error. A
+  404 is also what a rotated or wrong token answers for an order it cannot see, and the host cannot take a decline back.
 - Every other refusal (400, 401, 403, 429), a 404 without that code and an outage are raised, never read as a state, so
   the host asks again.
+
+### Cancel
+
+`GET /v2/orders/{id}`, then `PUT /v2/orders/{id}` with `order.state` `CANCELED`, at the `version` that was read, in the
+location of the active mode, under an `idempotency_key` made from the order id and the version. A payment link does not
+expire by itself, so cancelling the order is what stops an old link from paying an invoice that was cancelled.
+
+- Only an order that is `OPEN` or `DRAFT` (a payment link order is a draft until the buyer opens the page), has no tender and names its version is cancelled. An order that is `CANCELED` already
+  answers already cancelled. A completed order, an unpaid order with a tender, one without a version and one of a state
+  the plugin does not know are not cancellable: the money, if any, goes back through a refund.
+- An answer that is not the order, or does not show it `CANCELED`, is refused and never reported as cancelled.
+- An order Square does not know is not cancellable, after the same look in the other mode as the status read.
+
+### Test Connection
+
+`GET /v2/locations/{id}` with the token and the location of the active mode. A token Square rejects (401 or 403), a
+location it does not know (404) and a location that is not `ACTIVE` or is another than the one asked for are
+unavailable. A currency setting that differs from the currency of the location is unavailable too, naming both, because
+every payment would fail. A location that does not list `CREDIT_CARD_PROCESSING` is degraded. A setting that is missing
+or wrong is named. The detail never holds a token or a body.
 
 ### Refund
 
@@ -70,6 +92,8 @@ proven paid as above.
   `PENDING` and `COMPLETED` are accepted.
 - The overload without a refund id (`RefundAsync(string, long)`) always throws `NotSupportedException`: without the id
   a refund could not be told from a repeat of itself. The host calls the overload that carries the id.
+- The `reason` stays the key a retry finds the refund by: the refund request of Square has no other free text member
+  that comes back on the refund, as far as its documentation shows.
 
 Amounts: Square takes and reports whole minor units (cents, and whole yen), the same unit the host uses, so nothing is
 converted or rounded. An amount in an answer that is not a whole number is a failure.
@@ -89,6 +113,8 @@ mode uses only its own token and location.
   any other value is refused before any call, so a typo cannot reach live money.
 - `sandbox_access_token` (secret) and `sandbox_location_id` (text): needed in sandbox mode.
 - `production_access_token` (secret) and `production_location_id` (text): needed in production mode.
+- `merchant_support_email` (text, optional): the address the checkout page shows for questions about a payment. A
+  value that is not an address is refused before any call, and the Test Connection check reports it.
 - `currency` (select AUD, CAD, EUR, GBP, JPY, USD, required): the one currency the plugin charges in; it must be the
   currency of the Square account. The host offers Square only for invoices in this currency.
 
@@ -96,6 +122,10 @@ A token is trimmed before it is used, and one that holds anything a bearer heade
 a non-ASCII letter) is refused before any call, without being repeated in the message. Tokens are stored encrypted by
 the host and never logged. The token of the inactive mode may stay empty, but when it is saved the plugin uses it for
 one extra look, to tell an order made in the other mode from one that does not exist.
+
+Refusals the plugin makes itself (a setting that is missing or wrong, a mode mismatch, an order that is not proven
+paid, a refund that is not accepted) are `SquareRefusalException`, which carries a `SquareRefusalKind`; a call that
+fails is `SquareApiException`, which carries a `SquareFailureKind`. Both live in `Domain/Exceptions`.
 
 ## No webhook
 
@@ -116,6 +146,12 @@ reach the network:
   refund that is still `PENDING`. If not, a retry after Square forgot the idempotency key could send the refund again.
 - A refund keeps the `reason` it was created with, and `GET /v2/refunds/{id}` returns it.
 - `Square-Version: 2024-10-17` is accepted for all calls.
+- `PUT /v2/orders/{id}` accepts `order.state` `CANCELED` with the `location_id` and the `version` of an open order that
+  has no tender, answers the order with the state `CANCELED`, and a cancelled order can no longer be paid on its link.
+- `GET /v2/locations/{id}` answers `status` `ACTIVE`, the alphabetic `currency` and `capabilities` with
+  `CREDIT_CARD_PROCESSING` for a location that takes cards.
+- The create-payment-link request accepts `pre_populated_data.buyer_email` and `checkout_options.merchant_support_email`.
+- A 404 `NOT_FOUND` for an order is also what a token of another account answers, which is why it stays pending.
 - A 43 character idempotency key is within the limit of both the payment link call and the refund call (the shortest
   limit known is 45), and a `reason` of up to 64 characters is accepted.
 - An unknown order answers HTTP 404 with the error code `NOT_FOUND`.

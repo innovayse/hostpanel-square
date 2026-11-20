@@ -11,6 +11,10 @@ public sealed class SquareWireTests
     public void Parse_ExactUpperCaseWord_ReadsAsTheMember()
     {
         Assert.Equal(SquareOrderState.Completed, SquareWire.OrderState("COMPLETED"));
+        Assert.Equal(SquareOrderState.Open, SquareWire.OrderState("OPEN"));
+        Assert.Equal(SquareOrderState.Canceled, SquareWire.OrderState("CANCELED"));
+        Assert.Equal(SquareOrderState.Draft, SquareWire.OrderState("DRAFT"));
+        Assert.Equal(SquareLocationStatus.Active, SquareWire.LocationStatus("ACTIVE"));
         Assert.Equal(SquarePaymentStatus.Completed, SquareWire.PaymentStatus("COMPLETED"));
         Assert.Equal(SquareRefundStatus.Pending, SquareWire.RefundStatus("PENDING"));
         Assert.Equal(SquareRefundStatus.Completed, SquareWire.RefundStatus("COMPLETED"));
@@ -43,7 +47,7 @@ public sealed class SquareWireTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("OPEN")]
+    [InlineData("DRAFT")]
     [InlineData("UNKNOWN")]
     [InlineData("2")]
     [InlineData("99")]

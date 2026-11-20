@@ -1,8 +1,8 @@
 using System.Net;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
-using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 
-namespace Innovayse.Hostpanel.Plugins.Square.Tests.Infrastructure;
+namespace Innovayse.Hostpanel.Plugins.Square.Tests.Domain;
 
 /// <summary>
 /// The exception of a failed call: what it says for each kind, and when it means that Square does not know an object.

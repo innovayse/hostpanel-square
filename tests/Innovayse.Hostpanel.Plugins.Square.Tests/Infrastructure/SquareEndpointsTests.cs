@@ -28,5 +28,6 @@ public sealed class SquareEndpointsTests
         Assert.Equal("/v2/orders/a%2Fb%3Fc", SquareEndpoints.Order("a/b?c"));
         Assert.Equal("/v2/payments/a%2Fb%3Fc", SquareEndpoints.Payment("a/b?c"));
         Assert.Equal("/v2/refunds/a%2Fb%3Fc", SquareEndpoints.Refund("a/b?c"));
+        Assert.Equal("/v2/locations/a%2Fb%3Fc", SquareEndpoints.Location("a/b?c"));
     }
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Square.Application;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
 using Innovayse.Hostpanel.Plugins.Square.Tests.Support;
@@ -42,7 +43,7 @@ public sealed class SquarePaymentGatewayConfigurationTests
     {
         var gateway = GatewayHarness.With(SquareConfigKeys.Currency, "AMD").Gateway;
 
-        var ex = Assert.Throws<InvalidOperationException>(() => gateway.CurrencyCode);
+        var ex = Assert.Throws<SquareRefusalException>(() => gateway.CurrencyCode);
 
         Assert.Equal("Square: 'AMD' is not a currency this plugin charges in.", ex.Message);
     }
@@ -95,11 +96,11 @@ public sealed class SquarePaymentGatewayConfigurationTests
     {
         var harness = GatewayHarness.With(SquareConfigKeys.Mode, "live");
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None));
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
 
         Assert.Equal("Square: the 'mode' setting must be 'sandbox' or 'production'.", ex.Message);
@@ -115,7 +116,7 @@ public sealed class SquarePaymentGatewayConfigurationTests
     {
         var harness = GatewayHarness.With(SquareConfigKeys.SandboxAccessToken, " ");
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None));
 
         Assert.Equal("Square: 'sandbox_access_token' setting is required.", ex.Message);
@@ -133,7 +134,7 @@ public sealed class SquarePaymentGatewayConfigurationTests
     {
         var harness = GatewayHarness.With(SquareConfigKeys.SandboxAccessToken, token);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None));
 
         Assert.Equal("Square: the 'sandbox_access_token' setting is not a valid access token.", ex.Message);
@@ -162,7 +163,7 @@ public sealed class SquarePaymentGatewayConfigurationTests
     {
         var harness = GatewayHarness.With(SquareConfigKeys.SandboxLocationId, null);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        var ex = await Assert.ThrowsAsync<SquareRefusalException>(
             () => harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None));
 
         Assert.Equal("Square: 'sandbox_location_id' setting is required.", ex.Message);

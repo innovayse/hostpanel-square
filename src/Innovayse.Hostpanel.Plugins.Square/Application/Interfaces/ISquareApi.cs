@@ -14,6 +14,8 @@ internal interface ISquareApi
     /// <param name="instruction">The payment to start.</param>
     /// <param name="currency">The currency to charge in.</param>
     /// <param name="locationId">The Square location the payment is taken at.</param>
+    /// <param name="buyerEmail">The payer's address to prefill on the page, or <see langword="null"/> for none.</param>
+    /// <param name="merchantSupportEmail">The address the page shows for questions, or <see langword="null"/>.</param>
     /// <param name="idempotencyKey">The key; the same key returns the first link instead of creating another.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The created payment link.</returns>
@@ -21,8 +23,26 @@ internal interface ISquareApi
         PaymentInstruction instruction,
         SquareCurrency currency,
         string locationId,
+        string? buyerEmail,
+        string? merchantSupportEmail,
         string idempotencyKey,
         CancellationToken ct);
+
+    /// <summary>Reads a location.</summary>
+    /// <param name="locationId">The Square location id.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The location.</returns>
+    Task<SquareLocation> GetLocationAsync(string locationId, CancellationToken ct);
+
+    /// <summary>Cancels an order that is open and has nothing paid on it.</summary>
+    /// <param name="orderId">The Square order id.</param>
+    /// <param name="version">The version of the order that was read.</param>
+    /// <param name="locationId">The Square location the order belongs to.</param>
+    /// <param name="idempotencyKey">The key; the same key returns the first answer instead of cancelling again.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The order as Square reports it after the change.</returns>
+    Task<SquareOrder> CancelOrderAsync(
+        string orderId, long version, string locationId, string idempotencyKey, CancellationToken ct);
 
     /// <summary>Reads an order.</summary>
     /// <param name="orderId">The Square order id.</param>

@@ -1,9 +1,9 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Configuration;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Tests.Support;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Tests.Application;
@@ -279,5 +279,91 @@ public sealed class SquarePaymentGatewayCreateTests
         Assert.All(
             harness.Logger.Entries,
             e => Assert.DoesNotContain(SquareSamples.Detail, e.Message, StringComparison.Ordinal));
+    }
+
+    /// <summary>The payer's e-mail address, when the host knows it, prefills the checkout page, trimmed.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_WithThePayerEmail_PrefillsThePage()
+    {
+        var harness = LinkHarness();
+        var instruction = SquareSamples.Instruction(payerEmail: " payer@example.org ");
+
+        await harness.Gateway.CreatePaymentAsync(instruction, CancellationToken.None);
+
+        var body = Assert.Single(harness.Handler.Requests).Read<SquarePaymentLinkRequestWire>();
+        Assert.Equal("payer@example.org", body.PrePopulatedData?.BuyerEmail);
+    }
+
+    /// <summary>An address that is missing or cannot be sent as it is prefills nothing.</summary>
+    /// <param name="email">The address the host gave.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("no-at-sign")]
+    [InlineData("white space@example.org")]
+    public async Task CreatePaymentAsync_WithoutAUsableEmail_PrefillsNothing(string? email)
+    {
+        var harness = LinkHarness();
+
+        await harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(payerEmail: email), CancellationToken.None);
+
+        var request = Assert.Single(harness.Handler.Requests);
+        Assert.Null(request.Read<SquarePaymentLinkRequestWire>().PrePopulatedData);
+        Assert.DoesNotContain("pre_populated_data", request.Body, StringComparison.Ordinal);
+    }
+
+    /// <summary>The support address of the settings is shown on the page, and absent while it is empty.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_SupportEmailSetting_IsSentAsTheMerchantSupportEmail()
+    {
+        var harness = LinkHarness(GatewayHarness.With(SquareConfigKeys.MerchantSupportEmail, " help@example.org "));
+        var plain = LinkHarness();
+
+        await harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None);
+        await plain.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None);
+
+        var sent = Assert.Single(harness.Handler.Requests).Read<SquarePaymentLinkRequestWire>();
+        Assert.Equal("help@example.org", sent.CheckoutOptions.MerchantSupportEmail);
+        var request = Assert.Single(plain.Handler.Requests);
+        Assert.DoesNotContain("merchant_support_email", request.Body, StringComparison.Ordinal);
+    }
+
+    /// <summary>A support address setting that is not an address is refused before any call, by name.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_BadSupportEmailSetting_IsRefusedBeforeAnyCall()
+    {
+        var harness = LinkHarness(GatewayHarness.With(SquareConfigKeys.MerchantSupportEmail, "not an address"));
+
+        var ex = await Assert.ThrowsAsync<SquareRefusalException>(
+            () => harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None));
+
+        Assert.Equal(SquareRefusalKind.EmailSettingInvalid, ex.Kind);
+        Assert.Contains(SquareConfigKeys.MerchantSupportEmail, ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("not an address", ex.Message, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>
+    /// A payer address or a support address changes what the link holds, so it changes the idempotency key, and the
+    /// same request repeated keeps it.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task CreatePaymentAsync_EmailChanged_GivesAnotherIdempotencyKey()
+    {
+        var harness = LinkHarness();
+
+        await harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None);
+        await harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None);
+        await harness.Gateway.CreatePaymentAsync(
+            SquareSamples.Instruction(payerEmail: "payer@example.org"), CancellationToken.None);
+
+        var keys = harness.Handler.Requests.Select(r => r.Read<SquarePaymentLinkRequestWire>().IdempotencyKey).ToList();
+        Assert.Equal(keys[0], keys[1]);
+        Assert.NotEqual(keys[0], keys[2]);
     }
 }

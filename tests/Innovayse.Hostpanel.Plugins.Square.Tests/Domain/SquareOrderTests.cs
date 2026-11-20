@@ -59,4 +59,32 @@ public sealed class SquareOrderTests
         Assert.False(order.IsFor("order1"));
         Assert.False(new SquareOrder(null, "COMPLETED", ["P1"]).IsFor("Order1"));
     }
+
+    /// <summary>
+    /// Only an open or draft order with nothing paid and a known version can be cancelled, and the version is the one
+    /// to cancel at.
+    /// </summary>
+    /// <param name="state">The state word of an unpaid order.</param>
+    [Theory]
+    [InlineData("OPEN")]
+    [InlineData("DRAFT")]
+    public void CancellableVersion_UnpaidOrderWithNothingPaid_IsItsVersion(string state)
+    {
+        Assert.Equal(7, new SquareOrder("O1", state, [], 7).CancellableVersion());
+    }
+
+    /// <summary>
+    /// An open order with a tender, one without a version, a completed or cancelled one, a draft with a tender and one of a state not
+    /// known are left alone.
+    /// </summary>
+    [Fact]
+    public void CancellableVersion_AnythingElse_IsNull()
+    {
+        Assert.Null(new SquareOrder("O1", "OPEN", ["P1"], 7).CancellableVersion());
+        Assert.Null(new SquareOrder("O1", "OPEN", [], null).CancellableVersion());
+        Assert.Null(new SquareOrder("O1", "COMPLETED", [], 7).CancellableVersion());
+        Assert.Null(new SquareOrder("O1", "CANCELED", [], 7).CancellableVersion());
+        Assert.Null(new SquareOrder("O1", "DRAFT", ["P1"], 7).CancellableVersion());
+        Assert.Null(new SquareOrder("O1", "open", [], 7).CancellableVersion());
+    }
 }

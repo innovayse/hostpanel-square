@@ -96,4 +96,50 @@ public sealed class SquareRequestIdsTests
     {
         Assert.Throws<ArgumentException>(() => SquareRequestIds.ForRefund(refundId));
     }
+
+    /// <summary>A payer address or a support address is part of the link, so it is part of the key.</summary>
+    [Fact]
+    public void ForPaymentLink_EmailsChanged_GiveAnotherKey()
+    {
+        var baseline = SquareRequestIds.ForPaymentLink("INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting");
+        var withBuyer = SquareRequestIds.ForPaymentLink(
+            "INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", "payer@example.org");
+        var withSupport = SquareRequestIds.ForPaymentLink(
+            "INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, "help@example.org");
+        var swapped = SquareRequestIds.ForPaymentLink(
+            "INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", "help@example.org", "payer@example.org");
+
+        Assert.Equal(4, new[] { baseline, withBuyer, withSupport, swapped }.Distinct().Count());
+        Assert.Equal(
+            baseline, SquareRequestIds.ForPaymentLink("INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, null));
+    }
+
+    /// <summary>The key of a cancel is the same for the same order and version, another for another version.</summary>
+    [Fact]
+    public void ForCancel_OrderAndVersion_GiveOneKeyEach()
+    {
+        var first = SquareRequestIds.ForCancel("O1", 7);
+
+        Assert.Equal(first, SquareRequestIds.ForCancel("O1", 7));
+        Assert.NotEqual(first, SquareRequestIds.ForCancel("O1", 8));
+        Assert.NotEqual(first, SquareRequestIds.ForCancel("O2", 7));
+        Assert.Equal(43, first.Length);
+    }
+
+    /// <summary>A key of a cancel never equals the key of a refund made from the same text.</summary>
+    [Fact]
+    public void ForCancel_AndForRefund_NeverMeet()
+    {
+        Assert.NotEqual(SquareRequestIds.ForRefund("O1"), SquareRequestIds.ForCancel("O1", 7));
+    }
+
+    /// <summary>A blank order id is refused.</summary>
+    /// <param name="orderId">The order id.</param>
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public void ForCancel_BlankOrderId_Throws(string orderId)
+    {
+        Assert.Throws<ArgumentException>(() => SquareRequestIds.ForCancel(orderId, 7));
+    }
 }

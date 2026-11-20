@@ -8,8 +8,8 @@ using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Square.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Square.Domain;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
-using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure;
@@ -32,6 +32,9 @@ internal sealed class SquareApiClient : ISquareApi
 
     /// <summary>The member of the create-payment-link answer that holds the link.</summary>
     private const string PaymentLinkMember = "payment_link";
+
+    /// <summary>The member of the retrieve-location answer that holds the location.</summary>
+    private const string LocationMember = "location";
 
     /// <summary>The member of the retrieve-order answer that holds the order.</summary>
     private const string OrderMember = "order";
@@ -89,13 +92,36 @@ internal sealed class SquareApiClient : ISquareApi
         PaymentInstruction instruction,
         SquareCurrency currency,
         string locationId,
+        string? buyerEmail,
+        string? merchantSupportEmail,
         string idempotencyKey,
         CancellationToken ct)
     {
-        var body = SquareRequests.CreatePaymentLink(instruction, currency, locationId, idempotencyKey);
+        var body = SquareRequests.CreatePaymentLink(
+            instruction, currency, locationId, buyerEmail, merchantSupportEmail, idempotencyKey);
         var text = await SendAsync(
             HttpMethod.Post, SquareEndpoints.PaymentLinks, SquareOperations.CreatePaymentLink, body, ct);
         return Read<SquarePaymentLinkWire>(text, PaymentLinkMember, SquareOperations.CreatePaymentLink).ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="SquareApiException">Square refused the call or could not be reached.</exception>
+    public async Task<SquareLocation> GetLocationAsync(string locationId, CancellationToken ct)
+    {
+        var text = await SendAsync(
+            HttpMethod.Get, SquareEndpoints.Location(locationId), SquareOperations.GetLocation, null, ct);
+        return Read<SquareLocationWire>(text, LocationMember, SquareOperations.GetLocation).ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="SquareApiException">Square refused the call or could not be reached.</exception>
+    public async Task<SquareOrder> CancelOrderAsync(
+        string orderId, long version, string locationId, string idempotencyKey, CancellationToken ct)
+    {
+        var body = SquareRequests.CancelOrder(locationId, version, idempotencyKey);
+        var text = await SendAsync(
+            HttpMethod.Put, SquareEndpoints.Order(orderId), SquareOperations.CancelOrder, body, ct);
+        return Read<SquareOrderWire>(text, OrderMember, SquareOperations.CancelOrder).ToDomain();
     }
 
     /// <inheritdoc/>
