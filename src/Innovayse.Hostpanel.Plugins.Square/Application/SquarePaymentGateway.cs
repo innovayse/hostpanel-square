@@ -270,21 +270,6 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Always refuses: a refund without the host's refund id could not be told from a repeat of itself. The task is
-    /// always faulted with a <see cref="NotSupportedException"/>, never thrown on the call, because the host calls
-    /// <see cref="RefundAsync(RefundInstruction, CancellationToken)"/>, which carries the refund id the idempotency key
-    /// is made from.
-    /// </remarks>
-    public Task<string> RefundAsync(string gatewayOrderId, long amountMinor, CancellationToken ct)
-    {
-        return Task.FromException<string>(
-            new NotSupportedException(
-                "Square refunds need the host's refund id as the idempotency key; "
-                + "use the overload that takes a RefundInstruction."));
-    }
-
-    /// <inheritdoc/>
-    /// <remarks>
     /// The host's <see cref="RefundInstruction.RefundId"/> is the idempotency key of the refund and is also kept as its
     /// reason. As Square forgets a key after a while, the refunded total of the payment is read first: when it already
     /// covers <see cref="RefundInstruction.AlreadyRefundedMinor"/> plus the amount, the refund happened earlier,

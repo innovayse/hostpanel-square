@@ -15,7 +15,7 @@ cancels an unpaid link on request and refunds a paid one on request. It is an ex
 published `Hostpanel.Sdk` package.
 
 - Plugin id: `square`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.7.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
 - API: Square Checkout API, Orders API, Payments API and Refunds API, version `2024-10-17` in the `Square-Version`
   header. Production is `https://connect.squareup.com`, the sandbox is `https://connect.squareupsandbox.com`.
@@ -90,8 +90,9 @@ proven paid as above.
   nothing.
 - A refund that is `REJECTED`, `FAILED` or of an unknown status, or without an id, is raised, never reported as done.
   `PENDING` and `COMPLETED` are accepted.
-- The overload without a refund id (`RefundAsync(string, long)`) always throws `NotSupportedException`: without the id
-  a refund could not be told from a repeat of itself. The host calls the overload that carries the id.
+- The overload without a refund id (`RefundAsync(string, long)`) is not overridden, so the SDK's default throws
+  `NotSupportedException`: without the id a refund could not be told from a repeat of itself. The host calls the
+  overload that carries the id.
 - The `reason` stays the key a retry finds the refund by: the refund request of Square has no other free text member
   that comes back on the refund, as far as its documentation shows.
 

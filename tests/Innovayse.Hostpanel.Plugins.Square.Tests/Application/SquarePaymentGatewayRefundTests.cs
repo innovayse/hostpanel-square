@@ -360,19 +360,19 @@ public sealed class SquarePaymentGatewayRefundTests
     }
 
     /// <summary>
-    /// The overload without a refund id always refuses, because it could not be told from a repeat of itself.
+    /// The overload without a refund id is the default of the SDK, which always refuses, because the refund could not be
+    /// told from a repeat of itself.
     /// </summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task RefundAsync_WithoutARefundId_ReturnsAFaultedTaskAndSendsNothing()
+    public async Task RefundAsync_WithoutARefundId_IsRefusedAndSendsNothing()
     {
         var harness = new GatewayHarness();
+        IPaymentPlugin plugin = harness.Gateway;
 
-        var task = harness.Gateway.RefundAsync(SquareSamples.OrderId, 300, CancellationToken.None);
+        await Assert.ThrowsAsync<NotSupportedException>(
+            () => plugin.RefundAsync(SquareSamples.OrderId, 300, CancellationToken.None));
 
-        Assert.True(task.IsFaulted);
-        var ex = await Assert.ThrowsAsync<NotSupportedException>(() => task);
-        Assert.Contains("RefundInstruction", ex.Message, StringComparison.Ordinal);
         Assert.Empty(harness.Handler.Requests);
     }
 }
