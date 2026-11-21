@@ -6,6 +6,14 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.11.0. `minHostVersion` is now 0.8.0, the first host release that ships that SDK, because the plugin no longer overrides the old `RefundAsync` overload, and its default body exists only from SDK 3.11.0. On an older host that member is abstract and the plugin would not load.
+- The overload of `RefundAsync` that carries no refund id is no longer overridden. The SDK's default refuses it with a `NotSupportedException`, as the plugin did. The refusal now has the SDK's default message and is thrown on the call instead of being returned as a faulted task; a host that awaits the call gets the same result.
+- Square takes a whole number of minor units, as the host does, so the plugin has no minor unit table or decimal text conversion to replace with the SDK's `PluginMoney`. The list of currencies it offers stays in the plugin.
+
 ## [1.1.0]
 
 The version in `plugin.json` and the project is 1.1.0. The plugin is still built against `Hostpanel.Sdk` 3.7.0.
