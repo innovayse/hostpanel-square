@@ -270,11 +270,12 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The host's <see cref="RefundInstruction.RefundId"/> is the idempotency key of the refund and is also kept as its
-    /// reason. As Square forgets a key after a while, the refunded total of the payment is read first: when it already
-    /// covers <see cref="RefundInstruction.AlreadyRefundedMinor"/> plus the amount, the refund happened earlier,
-    /// nothing is sent and the id of the refund made for that refund id is answered. A total that cannot be read, or an
-    /// earlier refund that cannot be found, throws and nothing is sent.
+    /// The payment is the one the host names in <see cref="RefundInstruction.TransactionId"/> when it holds one, else
+    /// the one the order names. The host's <see cref="RefundInstruction.RefundId"/> is the idempotency key of the
+    /// refund and is also kept as its reason. As Square forgets a key after a while, the refunded total of the payment
+    /// is read first: when it already covers <see cref="RefundInstruction.AlreadyRefundedMinor"/> plus the amount, the
+    /// refund happened earlier, nothing is sent and the id of the refund made for that refund id is answered. A total
+    /// that cannot be read, or an earlier refund that cannot be found, throws and nothing is sent.
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="instruction"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The order id or the refund id is blank.</exception>
@@ -297,8 +298,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         ArgumentOutOfRangeException.ThrowIfNegative(instruction.AlreadyRefundedMinor);
 
         var client = CreateClient(ConfiguredMode());
-        var order = await client.GetOrderAsync(instruction.GatewayOrderId, ct);
-        var settlement = await ReadSettlementAsync(client, order, instruction.GatewayOrderId, ct)
+        var settlement = await ReadRefundableSettlementAsync(client, instruction, ct)
             ?? throw new SquareRefusalException(SquareRefusalKind.OrderNotPaid);
         var refundedMinor = settlement.RefundedMinor
             ?? throw new SquareRefusalException(SquareRefusalKind.RefundedTotalUnreadable);
@@ -393,6 +393,30 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         var paymentId = order.SettlingPaymentId(requestedId);
         var payment = paymentId is null ? null : await client.GetPaymentAsync(paymentId, ct);
         return SquareSettlement.TryCreate(paymentId, payment, requestedId);
+    }
+
+    /// <summary>
+    /// Builds the proof of payment a refund rests on. When the host passes the payment id this plugin reported as the
+    /// transaction, only that payment is read, and it counts only when it settles the order of the instruction, so a
+    /// wrong id can never refund another order. Without it the order is read first and names the payment, as the status
+    /// read does.
+    /// </summary>
+    /// <param name="client">The client to ask with.</param>
+    /// <param name="instruction">The refund instruction.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The proof, or <see langword="null"/> when the order is not proven paid.</returns>
+    /// <exception cref="SquareApiException">Square refused a read or could not be reached.</exception>
+    private static async Task<SquareSettlement?> ReadRefundableSettlementAsync(
+        ISquareApi client, RefundInstruction instruction, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(instruction.TransactionId))
+        {
+            var order = await client.GetOrderAsync(instruction.GatewayOrderId, ct);
+            return await ReadSettlementAsync(client, order, instruction.GatewayOrderId, ct);
+        }
+
+        var payment = await client.GetPaymentAsync(instruction.TransactionId, ct);
+        return SquareSettlement.TryCreate(instruction.TransactionId, payment, instruction.GatewayOrderId);
     }
 
     /// <summary>

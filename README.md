@@ -81,6 +81,11 @@ or wrong is named. The detail never holds a token or a body.
 `GET` order, `GET` payment, then `POST /v2/refunds`. Full or partial, in the payment's currency, only for an order
 proven paid as above.
 
+- When the host passes the payment id the plugin reported as the transaction (`RefundInstruction.TransactionId`, SDK
+  3.11.0), only `GET /v2/payments/{id}` is read and the order is not. The payment must be completed and must settle the
+  order of the instruction, so a wrong id can never refund another order. Without a payment id the order is read first,
+  as before.
+
 - The `idempotency_key` is a digest of the host's refund id, and the refund's `reason` is the host's refund id itself.
 - Because Square forgets a key after a while, the payment's `refunded_money` is read first. When it already covers the
   host's earlier refunds plus this amount, the refund happened before and nothing is sent. The plugin then reads the

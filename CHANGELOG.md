@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0]
+
+### Added
+
+- A refund uses the payment id the host passes in `RefundInstruction.TransactionId`, the transaction this plugin reported when the payment became paid. Only the payment is read then, with one call, and the order is not. The payment must be completed and must settle the order named in the instruction, so a wrong id can never refund another order. Without a payment id the order is read first, as before. The retry check by the refunded total and the key made from the refund id are unchanged.
+
 ## [1.2.0]
 
 ### Changed
