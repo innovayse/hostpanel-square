@@ -66,11 +66,18 @@ internal static class SquareSamples
     /// <param name="refundId">The host's refund id.</param>
     /// <param name="amountMinor">The amount in minor units.</param>
     /// <param name="alreadyRefundedMinor">What the host recorded as refunded before.</param>
+    /// <param name="transactionId">The payment id the host holds, or <see langword="null"/> when it holds none.</param>
     /// <returns>The instruction.</returns>
     public static RefundInstruction RefundInstruction(
-        string refundId = HostRefundId, long amountMinor = 300, long alreadyRefundedMinor = 0)
+        string refundId = HostRefundId,
+        long amountMinor = 300,
+        long alreadyRefundedMinor = 0,
+        string? transactionId = null)
     {
-        return new RefundInstruction(OrderId, amountMinor, refundId, alreadyRefundedMinor);
+        return new RefundInstruction(OrderId, amountMinor, refundId, alreadyRefundedMinor)
+        {
+            TransactionId = transactionId,
+        };
     }
 
     /// <summary>Builds a create-payment-link answer.</summary>

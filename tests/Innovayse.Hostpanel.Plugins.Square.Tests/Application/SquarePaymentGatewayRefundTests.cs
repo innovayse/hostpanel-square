@@ -76,6 +76,103 @@ public sealed class SquarePaymentGatewayRefundTests
         Assert.Equal(SquareSamples.HostRefundId, body.Reason);
     }
 
+    /// <summary>
+    /// A refund that carries the payment id reads only the payment, never the order, and refunds that payment.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_WithTheTransactionId_ReadsOnlyThePaymentAndRefundsIt()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, SquareSamples.Payment());
+        harness.Handler.Reply(HttpMethod.Post, SquareSamples.RefundsPath, HttpStatusCode.OK, SquareSamples.Refund());
+        var instruction = SquareSamples.RefundInstruction(transactionId: SquareSamples.PaymentId);
+
+        var reference = await harness.Gateway.RefundAsync(instruction, CancellationToken.None);
+
+        Assert.Equal(SquareSamples.RefundId, reference);
+        Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.OrderPath);
+        var body = Assert.Single(SentRefunds(harness));
+        Assert.Equal(SquareSamples.PaymentId, body.PaymentId);
+        Assert.Equal(new SquareMoneyWire(300, "USD"), body.AmountMoney);
+    }
+
+    /// <summary>A refund without the payment id reads the order first, which names the payment.</summary>
+    /// <param name="transactionId">No payment id, an empty one or a blank one.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task RefundAsync_WithoutATransactionId_ReadsTheOrderFirst(string? transactionId)
+    {
+        var harness = PaidHarness();
+        harness.Handler.Reply(HttpMethod.Post, SquareSamples.RefundsPath, HttpStatusCode.OK, SquareSamples.Refund());
+        var instruction = SquareSamples.RefundInstruction(transactionId: transactionId);
+
+        await harness.Gateway.RefundAsync(instruction, CancellationToken.None);
+
+        Assert.Contains(harness.Handler.Requests, r => r.Path == SquareSamples.OrderPath);
+        Assert.Single(SentRefunds(harness));
+    }
+
+    /// <summary>
+    /// A payment that settles another order than the one of the instruction is refused and nothing is sent, so a wrong
+    /// payment id can never refund another order.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_TransactionIdOfAnotherOrder_ThrowsAndSendsNothing()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, SquareSamples.Payment(orderId: "OTHERORDER"));
+        var instruction = SquareSamples.RefundInstruction(transactionId: SquareSamples.PaymentId);
+
+        await Assert.ThrowsAsync<SquareRefusalException>(
+            () => harness.Gateway.RefundAsync(instruction, CancellationToken.None));
+
+        Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
+    }
+
+    /// <summary>A payment that is not completed is refused by the payment id path too, and nothing is sent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_TransactionIdOfAnUnpaidPayment_ThrowsAndSendsNothing()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, SquareSamples.Payment(status: "APPROVED"));
+        var instruction = SquareSamples.RefundInstruction(transactionId: SquareSamples.PaymentId);
+
+        await Assert.ThrowsAsync<SquareRefusalException>(
+            () => harness.Gateway.RefundAsync(instruction, CancellationToken.None));
+
+        Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
+    }
+
+    /// <summary>
+    /// A retry that carries the payment id is still told from a new refund by the refunded total: nothing is sent and
+    /// the earlier refund is answered.
+    /// </summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_RetryWithTheTransactionId_AnswersTheEarlierRefundAndSendsNothing()
+    {
+        var harness = new GatewayHarness();
+        var payment = SquareSamples.Payment(refunded: 300, refundIds: [SquareSamples.RefundId]);
+        harness.Handler.Reply(HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, payment);
+        harness.Handler.Reply(
+            HttpMethod.Get, SquareSamples.RefundPath, HttpStatusCode.OK, SquareSamples.Refund("COMPLETED"));
+        var instruction = SquareSamples.RefundInstruction(transactionId: SquareSamples.PaymentId);
+
+        var reference = await harness.Gateway.RefundAsync(instruction, CancellationToken.None);
+
+        Assert.Equal(SquareSamples.RefundId, reference);
+        Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
+        Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.OrderPath);
+    }
+
     /// <summary>A completed refund is accepted as well as a pending one.</summary>
     /// <param name="status">The refund status word.</param>
     /// <returns>A task that completes when the assertions have run.</returns>
