@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Xml.Linq;
 using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
@@ -224,55 +223,30 @@ public sealed class PluginManifestTests
     {
         using var manifest = JsonDocument.Parse(RepositoryFiles.ManifestText());
 
-        Assert.Equal("assets/icon.svg", manifest.RootElement.GetProperty("icon").GetString());
+        Assert.Equal("assets/icon.png", manifest.RootElement.GetProperty("icon").GetString());
         Assert.Matches("^#[0-9a-fA-F]{6}$", manifest.RootElement.GetProperty("color").GetString());
         Assert.True(
-            File.Exists(RepositoryFiles.Plugin("assets", "icon.svg")), "The icon named by plugin.json must exist.");
+            File.Exists(RepositoryFiles.Plugin("assets", "icon.png")), "The icon named by plugin.json must exist.");
     }
 
     /// <summary>
-    /// The icon is a plain SVG: an <c>svg</c> root, a title, no script, no event handler and no outside reference.
+    /// The icon is the brand's official square app icon: a real PNG whose width equals its height and is at least 32
+    /// pixels, so the listing shows it sharp at small sizes and on dark backgrounds.
     /// </summary>
     [Fact]
-    public void Icon_Committed_IsAPlainTitledSvg()
+    public void Icon_Committed_IsASquarePng()
     {
-        // XDocument.Load refuses a DTD by default, so an entity cannot pull in anything external.
-        var root = XDocument.Load(RepositoryFiles.Plugin("assets", "icon.svg")).Root
-            ?? throw new InvalidOperationException("The icon has no root.");
+        // A PNG starts with an 8 byte signature, then the IHDR chunk whose width and height are
+        // big-endian 32 bit values.
+        var header = File.ReadAllBytes(RepositoryFiles.Plugin("assets", "icon.png")).AsSpan(0, 24);
+        Assert.True(
+            header[..8].SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }),
+            "The icon must be a PNG.");
 
-        Assert.Equal("svg", root.Name.LocalName);
-        Assert.Equal("http://www.w3.org/2000/svg", root.Name.NamespaceName);
-        Assert.Equal("img", root.Attribute("role")?.Value);
-        Assert.Equal("Square", root.Elements().First(e => e.Name.LocalName == "title").Value);
-
-        var forbidden = new[]
-        {
-            "script", "foreignObject", "iframe", "object", "embed", "image", "a", "animate", "set",
-        };
-        foreach (var element in root.DescendantsAndSelf())
-        {
-            Assert.DoesNotContain(element.Name.LocalName, forbidden);
-            foreach (var attribute in element.Attributes())
-            {
-                Assert.False(
-                    attribute.Name.LocalName.StartsWith("on", StringComparison.OrdinalIgnoreCase),
-                    $"Event handler {attribute.Name.LocalName} is not allowed.");
-                if (attribute.Name.LocalName.Equals("href", StringComparison.OrdinalIgnoreCase))
-                {
-                    Assert.StartsWith("#", attribute.Value);
-                }
-
-                var isNamespaceDeclaration = attribute.Name.LocalName == "xmlns"
-                    || attribute.Name.NamespaceName == "http://www.w3.org/2000/xmlns/";
-                if (!isNamespaceDeclaration)
-                {
-                    Assert.DoesNotContain("javascript:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("http:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("https:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                    Assert.DoesNotContain("data:", attribute.Value, StringComparison.OrdinalIgnoreCase);
-                }
-            }
-        }
+        var width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header[16..20]);
+        var height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(header[20..24]);
+        Assert.Equal(width, height);
+        Assert.True(width >= 32, "The icon must stay readable when scaled down.");
     }
 
     /// <summary>The gateway can cancel an order and report its health, which the host finds by interface.</summary>
