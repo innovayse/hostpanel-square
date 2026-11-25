@@ -171,10 +171,10 @@ SVG sources are in `design/`. Only generic example data is shown.
 
 ## Brand assets
 
-The plugin icon, the cover and the screenshots show the official Square logo, unaltered: the black version in the icon
-and on the light screenshots, and the official white version on the dark cover and hero. It comes from Square's logo
-page, https://squareup.com/us/en/logo (the file `Square_Logo.zip`, `Square_Logo_2025_Black.svg` and
-`Square_Logo_2025_White.svg`); the icon adds only a role and a title. The Square name and logo belong to Block, Inc. and
+The plugin icon is the official Square app icon, unaltered, a square PNG (`assets/icon.png`). The cover and the screenshots
+show the official Square logo, unaltered: the black version on the light screenshots, and the official white version on the
+dark cover and hero. The logo comes from Square's logo page, https://squareup.com/us/en/logo (the file `Square_Logo.zip`, `Square_Logo_2025_Black.svg` and
+`Square_Logo_2025_White.svg`). The Square name and logo belong to Block, Inc. and
 are used here only to identify the service this plugin connects to; they are not licensed under this repository's
 license.
 
