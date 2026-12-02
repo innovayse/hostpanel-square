@@ -6,6 +6,12 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0]
+
+### Added
+
+- A webhook callback route (`POST /webhook`, capability `endpoints`). A notification is accepted only when its `x-square-hmacsha256-signature` header is the base64 HMAC-SHA256 of the notification URL and the raw body keyed with the signature key of the subscription, compared in constant time. It never settles a payment: an order or payment event only asks the host to read that order now, and the host then reads Square's own state. A wrong or missing signature is answered with 403, an unreadable body with 400, and a missing key or URL with 503. Four new settings hold the signature key and the notification URL of each mode.
+
 ## [1.3.2]
 
 ### Fixed

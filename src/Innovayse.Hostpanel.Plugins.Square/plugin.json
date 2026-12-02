@@ -2,10 +2,14 @@
   "manifestVersion": 2,
   "id": "square",
   "name": "Square",
-  "version": "1.3.2",
+  "version": "1.4.0",
   "author": "Innovayse",
-  "description": "Payments on Square's hosted checkout page with the methods enabled on the account, a connection check, cancelling an unpaid link and refunds.",
+  "description": "Payments on Square's hosted checkout page with the methods enabled on the account, a verified webhook that speeds up the status read, a connection check, cancelling an unpaid link and refunds.",
   "type": "Payment",
+  "capabilities": ["endpoints"],
+  "api": {
+    "callbacks": [{ "method": "post", "path": "/webhook" }]
+  },
   "category": "Payment Gateways",
   "color": "#000000",
   "tags": ["payments", "checkout", "square", "cards", "refunds"],
@@ -61,6 +65,34 @@
       "description": "setting.productionLocationId.help"
     },
     {
+      "key": "sandbox_webhook_signature_key",
+      "label": "setting.sandboxWebhookSignatureKey",
+      "type": "secret",
+      "required": false,
+      "description": "setting.sandboxWebhookSignatureKey.help"
+    },
+    {
+      "key": "sandbox_webhook_notification_url",
+      "label": "setting.sandboxWebhookNotificationUrl",
+      "type": "text",
+      "required": false,
+      "description": "setting.sandboxWebhookNotificationUrl.help"
+    },
+    {
+      "key": "production_webhook_signature_key",
+      "label": "setting.productionWebhookSignatureKey",
+      "type": "secret",
+      "required": false,
+      "description": "setting.productionWebhookSignatureKey.help"
+    },
+    {
+      "key": "production_webhook_notification_url",
+      "label": "setting.productionWebhookNotificationUrl",
+      "type": "text",
+      "required": false,
+      "description": "setting.productionWebhookNotificationUrl.help"
+    },
+    {
       "key": "merchant_support_email",
       "label": "setting.merchantSupportEmail",
       "type": "text",
@@ -101,7 +133,15 @@
       "setting.productionLocationId": "Production location ID",
       "setting.productionLocationId.help": "The production location payments are taken at.",
       "setting.currency": "Currency",
-      "setting.currency.help": "The one currency charged; it must be the currency of the Square account."
+      "setting.currency.help": "The one currency charged; it must be the currency of the Square account.",
+      "setting.sandboxWebhookSignatureKey": "Sandbox webhook signature key",
+      "setting.sandboxWebhookSignatureKey.help": "The signature key of the webhook subscription created in the Square sandbox. Optional; without it webhook deliveries are refused and payments settle by polling.",
+      "setting.sandboxWebhookNotificationUrl": "Sandbox webhook notification URL",
+      "setting.sandboxWebhookNotificationUrl.help": "The notification URL of that subscription, exactly as registered at Square: the address of this plugin's webhook callback route.",
+      "setting.productionWebhookSignatureKey": "Production webhook signature key",
+      "setting.productionWebhookSignatureKey.help": "The signature key of the webhook subscription created in the Square production account. Optional; without it webhook deliveries are refused and payments settle by polling.",
+      "setting.productionWebhookNotificationUrl": "Production webhook notification URL",
+      "setting.productionWebhookNotificationUrl.help": "The notification URL of that subscription, exactly as registered at Square: the address of this plugin's webhook callback route."
     },
     "ru": {
       "setting.mode": "Режим",
@@ -119,7 +159,15 @@
       "setting.productionLocationId": "ID боевой локации",
       "setting.productionLocationId.help": "Боевая локация, в которой принимаются платежи.",
       "setting.currency": "Валюта",
-      "setting.currency.help": "Единственная валюта платежей; она должна совпадать с валютой аккаунта Square."
+      "setting.currency.help": "Единственная валюта платежей; она должна совпадать с валютой аккаунта Square.",
+      "setting.sandboxWebhookSignatureKey": "Ключ подписи тестового webhook",
+      "setting.sandboxWebhookSignatureKey.help": "Ключ подписи подписки на webhook, созданной в sandbox Square. Необязательно; без него доставки webhook отклоняются, а платежи обновляются опросом.",
+      "setting.sandboxWebhookNotificationUrl": "URL уведомлений тестового webhook",
+      "setting.sandboxWebhookNotificationUrl.help": "URL уведомлений этой подписки в точности как он указан в Square: адрес callback-маршрута webhook этого плагина.",
+      "setting.productionWebhookSignatureKey": "Ключ подписи боевого webhook",
+      "setting.productionWebhookSignatureKey.help": "Ключ подписи подписки на webhook, созданной в боевом аккаунте Square. Необязательно; без него доставки webhook отклоняются, а платежи обновляются опросом.",
+      "setting.productionWebhookNotificationUrl": "URL уведомлений боевого webhook",
+      "setting.productionWebhookNotificationUrl.help": "URL уведомлений этой подписки в точности как он указан в Square: адрес callback-маршрута webhook этого плагина."
     },
     "hy": {
       "setting.mode": "Ռեժիմ",
@@ -137,7 +185,15 @@
       "setting.productionLocationId": "Իրական լոկացիայի ID",
       "setting.productionLocationId.help": "Իրական լոկացիան, որտեղ վճարումներն ընդունվում են։",
       "setting.currency": "Արժույթ",
-      "setting.currency.help": "Վճարումների միակ արժույթը․ այն պետք է համընկնի Square հաշվի արժույթի հետ։"
+      "setting.currency.help": "Վճարումների միակ արժույթը․ այն պետք է համընկնի Square հաշվի արժույթի հետ։",
+      "setting.sandboxWebhookSignatureKey": "Փորձնական webhook-ի ստորագրության բանալի",
+      "setting.sandboxWebhookSignatureKey.help": "Square sandbox-ում ստեղծված webhook բաժանորդագրության ստորագրության բանալին։ Ըստ ցանկության․ առանց դրա webhook-ի առաքումները մերժվում են, իսկ վճարումները թարմացվում են հարցումով։",
+      "setting.sandboxWebhookNotificationUrl": "Փորձնական webhook-ի ծանուցման URL",
+      "setting.sandboxWebhookNotificationUrl.help": "Այդ բաժանորդագրության ծանուցման URL-ը ճիշտ այնպես, ինչպես գրանցված է Square-ում՝ այս պլագինի webhook callback երթուղու հասցեն։",
+      "setting.productionWebhookSignatureKey": "Իրական webhook-ի ստորագրության բանալի",
+      "setting.productionWebhookSignatureKey.help": "Square-ի իրական հաշվում ստեղծված webhook բաժանորդագրության ստորագրության բանալին։ Ըստ ցանկության․ առանց դրա webhook-ի առաքումները մերժվում են, իսկ վճարումները թարմացվում են հարցումով։",
+      "setting.productionWebhookNotificationUrl": "Իրական webhook-ի ծանուցման URL",
+      "setting.productionWebhookNotificationUrl.help": "Այդ բաժանորդագրության ծանուցման URL-ը ճիշտ այնպես, ինչպես գրանցված է Square-ում՝ այս պլագինի webhook callback երթուղու հասցեն։"
     }
   }
 }
