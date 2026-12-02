@@ -16,6 +16,15 @@ public sealed class SquareConfigKeysTests
         Assert.Equal(SquareConfigKeys.ProductionAccessToken, SquareConfigKeys.AccessToken(SquareMode.Production));
         Assert.Equal(SquareConfigKeys.SandboxLocationId, SquareConfigKeys.LocationId(SquareMode.Sandbox));
         Assert.Equal(SquareConfigKeys.ProductionLocationId, SquareConfigKeys.LocationId(SquareMode.Production));
+        Assert.Equal(
+            SquareConfigKeys.SandboxWebhookSignatureKey, SquareConfigKeys.WebhookSignatureKey(SquareMode.Sandbox));
+        Assert.Equal(
+            SquareConfigKeys.ProductionWebhookSignatureKey, SquareConfigKeys.WebhookSignatureKey(SquareMode.Production));
+        Assert.Equal(
+            SquareConfigKeys.SandboxWebhookNotificationUrl, SquareConfigKeys.WebhookNotificationUrl(SquareMode.Sandbox));
+        Assert.Equal(
+            SquareConfigKeys.ProductionWebhookNotificationUrl,
+            SquareConfigKeys.WebhookNotificationUrl(SquareMode.Production));
     }
 
     /// <summary>A mode that is not defined gets no setting.</summary>
@@ -24,5 +33,7 @@ public sealed class SquareConfigKeysTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => SquareConfigKeys.AccessToken((SquareMode)0));
         Assert.Throws<ArgumentOutOfRangeException>(() => SquareConfigKeys.LocationId((SquareMode)0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SquareConfigKeys.WebhookSignatureKey((SquareMode)0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SquareConfigKeys.WebhookNotificationUrl((SquareMode)0));
     }
 }

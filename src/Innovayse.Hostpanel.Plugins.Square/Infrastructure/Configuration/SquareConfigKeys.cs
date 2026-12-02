@@ -27,6 +27,18 @@ internal static class SquareConfigKeys
     /// <summary>The address the checkout page shows for questions about a payment; optional.</summary>
     public const string MerchantSupportEmail = "merchant_support_email";
 
+    /// <summary>The signature key of the sandbox webhook subscription; stored encrypted by the host.</summary>
+    public const string SandboxWebhookSignatureKey = "sandbox_webhook_signature_key";
+
+    /// <summary>The signature key of the production webhook subscription; stored encrypted by the host.</summary>
+    public const string ProductionWebhookSignatureKey = "production_webhook_signature_key";
+
+    /// <summary>The notification URL of the sandbox webhook subscription, exactly as Square has it.</summary>
+    public const string SandboxWebhookNotificationUrl = "sandbox_webhook_notification_url";
+
+    /// <summary>The notification URL of the production webhook subscription, exactly as Square has it.</summary>
+    public const string ProductionWebhookNotificationUrl = "production_webhook_notification_url";
+
     /// <summary>Gets the setting key that holds the access token of a mode.</summary>
     /// <param name="mode">The mode.</param>
     /// <returns>The setting key.</returns>
@@ -43,5 +55,23 @@ internal static class SquareConfigKeys
     public static string LocationId(SquareMode mode)
     {
         return SquareModes.Select(mode, SandboxLocationId, ProductionLocationId);
+    }
+
+    /// <summary>Gets the setting key that holds the webhook signature key of a mode.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The setting key.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
+    public static string WebhookSignatureKey(SquareMode mode)
+    {
+        return SquareModes.Select(mode, SandboxWebhookSignatureKey, ProductionWebhookSignatureKey);
+    }
+
+    /// <summary>Gets the setting key that holds the webhook notification URL of a mode.</summary>
+    /// <param name="mode">The mode.</param>
+    /// <returns>The setting key.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="mode"/> is not a defined mode.</exception>
+    public static string WebhookNotificationUrl(SquareMode mode)
+    {
+        return SquareModes.Select(mode, SandboxWebhookNotificationUrl, ProductionWebhookNotificationUrl);
     }
 }

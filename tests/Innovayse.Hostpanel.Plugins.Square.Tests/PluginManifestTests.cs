@@ -49,20 +49,25 @@ public sealed class PluginManifestTests
     }
 
     /// <summary>
-    /// The manifest declares no routes, no capabilities and no external origins, and the gateway implements no endpoint
-    /// interface: the SDK gives a callback no way to settle a payment, so settlement is the host's polling.
+    /// The manifest declares the endpoints capability and nothing else. Its one route is the public webhook callback, a
+    /// POST without permission, and it has no client or admin routes and no external origins: the webhook only asks the
+    /// host to read an order, settlement stays the host's reading of the status.
     /// </summary>
     [Fact]
-    public void Manifest_Committed_DeclaresNoRoutesNoCapabilitiesAndNoOrigins()
+    public void Manifest_Committed_DeclaresOnlyTheEndpointsCapabilityAndTheWebhookCallback()
     {
         var manifest = Load();
 
-        Assert.Empty(manifest.Capabilities);
-        Assert.Empty(manifest.Api.Callbacks);
+        Assert.Equal(new[] { PluginCapabilities.Endpoints }, manifest.Capabilities.ToArray());
+        var callback = Assert.Single(manifest.Api.Callbacks);
+        Assert.Equal(PluginRouteMethod.Post, callback.Method);
+        Assert.Equal("/webhook", callback.Path);
+        Assert.Null(callback.Permission);
+        Assert.Empty(manifest.Api.CallbackProblems());
         Assert.Empty(manifest.Api.Client);
         Assert.Empty(manifest.Api.Admin);
         Assert.Empty(manifest.ExternalOrigins);
-        Assert.False(typeof(IPluginEndpoints).IsAssignableFrom(typeof(SquarePaymentGateway)));
+        Assert.True(typeof(IPluginEndpoints).IsAssignableFrom(typeof(SquarePaymentGateway)));
     }
 
     /// <summary>The plugin compiles against the SDK major the host requires.</summary>
@@ -118,9 +123,17 @@ public sealed class PluginManifestTests
                 SquareConfigKeys.SandboxLocationId,
                 SquareConfigKeys.ProductionLocationId,
                 SquareConfigKeys.MerchantSupportEmail,
+                SquareConfigKeys.SandboxWebhookSignatureKey,
+                SquareConfigKeys.ProductionWebhookSignatureKey,
+                SquareConfigKeys.SandboxWebhookNotificationUrl,
+                SquareConfigKeys.ProductionWebhookNotificationUrl,
             },
             key => Assert.False(settings[key].Required));
         Assert.Equal(PluginSettingType.Text, settings[SquareConfigKeys.MerchantSupportEmail].Type);
+        Assert.Equal(PluginSettingType.Secret, settings[SquareConfigKeys.SandboxWebhookSignatureKey].Type);
+        Assert.Equal(PluginSettingType.Secret, settings[SquareConfigKeys.ProductionWebhookSignatureKey].Type);
+        Assert.Equal(PluginSettingType.Text, settings[SquareConfigKeys.SandboxWebhookNotificationUrl].Type);
+        Assert.Equal(PluginSettingType.Text, settings[SquareConfigKeys.ProductionWebhookNotificationUrl].Type);
 
         var mode = settings[SquareConfigKeys.Mode];
         Assert.Equal(PluginSettingType.Select, mode.Type);
@@ -144,6 +157,10 @@ public sealed class PluginManifestTests
             SquareConfigKeys.SandboxLocationId,
             SquareConfigKeys.ProductionLocationId,
             SquareConfigKeys.MerchantSupportEmail,
+            SquareConfigKeys.SandboxWebhookSignatureKey,
+            SquareConfigKeys.ProductionWebhookSignatureKey,
+            SquareConfigKeys.SandboxWebhookNotificationUrl,
+            SquareConfigKeys.ProductionWebhookNotificationUrl,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);

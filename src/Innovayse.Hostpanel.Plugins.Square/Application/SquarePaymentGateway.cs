@@ -1,5 +1,6 @@
 using System.Net;
 using Hostpanel.Sdk.Base;
+using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Enums;
 using Hostpanel.Sdk.Plugins.Lifecycle;
 using Hostpanel.Sdk.Plugins.Payment;
@@ -19,11 +20,12 @@ namespace Innovayse.Hostpanel.Plugins.Square.Application;
 /// checkout page; the gateway order id is the id of the order Square creates for the link. The plugin reads the order
 /// and its payment when the host asks for the status, and refunds the payment on request. An order that is still open
 /// with nothing paid can be cancelled, so an old link no longer pays an invoice that was cancelled, and the check
-/// behind the Test Connection button reads the location of the settings. It has no webhook: settlement is the host's
-/// polling of <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads Square's own state.
+/// behind the Test Connection button reads the location of the settings. Settlement is the host's reading of
+/// <see cref="GetStatusAsync(string, CancellationToken)"/>, which always reads Square's own state; the one callback
+/// route is a verified webhook that only asks the host to read an order sooner, see <see cref="SquareWebhookEndpoint"/>.
 /// Configured from the admin Integrations page through the <c>integration:square:*</c> settings.
 /// </summary>
-public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlugin, IPluginStatus
+public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlugin, IPluginStatus, IPluginEndpoints
 {
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "square";
@@ -162,6 +164,24 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
 
         var settlement = await ReadSettlementAsync(client, order, gatewayOrderId, ct);
         return SquarePaymentStatusMapper.Map(order, settlement, gatewayOrderId, _logger);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The one callback route is the webhook of Square. The notification is verified against the signature key and the
+    /// notification URL of the configured mode and only asks the host to read the order it names, see
+    /// <see cref="SquareWebhookEndpoint"/>.
+    /// </remarks>
+    /// <exception cref="SquareRefusalException">The <c>mode</c> setting is not understood.</exception>
+    public async Task<PluginReply> HandleAsync(PluginCall call, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+
+        var mode = ConfiguredMode();
+        var signatureKey = GetConfig(SquareConfigKeys.WebhookSignatureKey(mode))?.Trim();
+        var notificationUrl = GetConfig(SquareConfigKeys.WebhookNotificationUrl(mode))?.Trim();
+        return await new SquareWebhookEndpoint(new SquareWebhookReader(), signatureKey, notificationUrl, _logger)
+            .HandleAsync(call, ct);
     }
 
     /// <inheritdoc/>

@@ -119,6 +119,8 @@ mode uses only its own token and location.
   any other value is refused before any call, so a typo cannot reach live money.
 - `sandbox_access_token` (secret) and `sandbox_location_id` (text): needed in sandbox mode.
 - `production_access_token` (secret) and `production_location_id` (text): needed in production mode.
+- `sandbox_webhook_signature_key` (secret) and `sandbox_webhook_notification_url` (text), and the `production_` pair:
+  optional; the webhook of the mode, see "Webhook" below.
 - `merchant_support_email` (text, optional): the address the checkout page shows for questions about a payment. A
   value that is not an address is refused before any call, and the Test Connection check reports it.
 - `currency` (select AUD, CAD, EUR, GBP, JPY, USD, required): the one currency the plugin charges in; it must be the
@@ -133,11 +135,32 @@ Refusals the plugin makes itself (a setting that is missing or wrong, a mode mis
 paid, a refund that is not accepted) are `SquareRefusalException`, which carries a `SquareRefusalKind`; a call that
 fails is `SquareApiException`, which carries a `SquareFailureKind`. Both live in `Domain/Exceptions`.
 
-## No webhook
+## Webhook
 
-The plugin has no webhook route and declares no external origin. The SDK gives a callback no way to settle a payment,
-so such an endpoint would only cost a call to Square for every anonymous request and change nothing. Payments settle
-through `GetStatusAsync`, which the host's reconciliation polls and which always reads Square's own state.
+The plugin declares the `endpoints` capability and one callback route, `POST /webhook`, and no external origin. In the
+Square Developer Dashboard create a webhook subscription (Webhooks, Subscriptions) for the events `order.created`,
+`order.updated`, `payment.created` and `payment.updated`, with the callback address of this route as its notification
+URL, and save two settings of the mode that is active:
+
+- `sandbox_webhook_notification_url` / `production_webhook_notification_url` (text): the notification URL of the
+  subscription, character for character as it is registered at Square. Square signs this URL together with the body, so
+  a URL that differs in any character (a trailing slash, the scheme, the host name) makes every delivery fail the check.
+- `sandbox_webhook_signature_key` / `production_webhook_signature_key` (secret): the signature key of the subscription.
+  Stored encrypted by the host and never logged.
+
+A notification is accepted only when its `x-square-hmacsha256-signature` header is the base64 HMAC-SHA256 of the
+notification URL followed by the raw body, keyed with the signature key, compared in constant time (see
+https://developer.squareup.com/docs/webhooks/step3validate). A wrong or missing signature is answered with 403 before
+the body is read, an unreadable body with 400, and a missing key or URL with 503, so Square delivers again once they are
+saved. Only the key and URL of the active mode are used.
+
+The webhook never settles a payment. An `order.created`, `order.updated`, `payment.created` or `payment.updated` event
+makes the plugin ask the host to read that order now (`RequestOrderReadAsync`, with the order id of
+`data.object.order_updated.order_id`, `data.object.order_created.order_id` or `data.object.payment.order_id`), and the
+host then calls `GetStatusAsync`, which reads Square's own state. Every other event is acknowledged and ignored. A
+repeated delivery (Square retries until it gets a 2xx) only repeats a harmless request. A host that cannot be asked to
+read an order still accepts the notification and reads the order on its own schedule. Without the two settings the
+plugin works as before, settling by the host's polling.
 
 ## Assumptions to verify in the sandbox
 
