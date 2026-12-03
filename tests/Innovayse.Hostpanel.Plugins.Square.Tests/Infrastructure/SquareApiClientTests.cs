@@ -634,8 +634,10 @@ public sealed class SquareApiClientTests
             SquareSamples.Instruction(),
             SquareCurrencies.FromAlpha("USD")!,
             GatewayHarness.SandboxLocation,
+            [new SquareOrderLine("Hosting, one month", "1", 1050)],
             "payer@example.org",
             "help@example.org",
+            SquareAcceptedMethods.Unset,
             "key-1",
             CancellationToken.None);
 
