@@ -9,6 +9,7 @@ namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
 /// <param name="OrderCreated">The member of an <c>order.created</c> event.</param>
 /// <param name="OrderUpdated">The member of an <c>order.updated</c> event.</param>
 /// <param name="Payment">The member of a <c>payment.created</c> or <c>payment.updated</c> event.</param>
+/// <param name="Dispute">The member of a <c>dispute.created</c> or <c>dispute.state.updated</c> event.</param>
 internal sealed record SquareWebhookObjectWire(
     [property: JsonPropertyName("order_created")] SquareWebhookOrderWire? OrderCreated,
     [property: JsonPropertyName("order_updated")] SquareWebhookOrderWire? OrderUpdated,
