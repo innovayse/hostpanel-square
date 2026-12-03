@@ -30,4 +30,12 @@ public sealed class SquareEndpointsTests
         Assert.Equal("/v2/refunds/a%2Fb%3Fc", SquareEndpoints.Refund("a/b?c"));
         Assert.Equal("/v2/locations/a%2Fb%3Fc", SquareEndpoints.Location("a/b?c"));
     }
+
+    /// <summary>The disputes path carries the escaped location and, after the first page, the escaped cursor.</summary>
+    [Fact]
+    public void DisputesOf_LocationAndCursor_AreEscapedInTheQuery()
+    {
+        Assert.Equal("/v2/disputes?location_id=a%26b", SquareEndpoints.DisputesOf("a&b", null));
+        Assert.Equal("/v2/disputes?location_id=L1&cursor=c%3D%3D", SquareEndpoints.DisputesOf("L1", "c=="));
+    }
 }

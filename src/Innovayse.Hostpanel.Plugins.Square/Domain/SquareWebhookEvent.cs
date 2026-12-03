@@ -6,8 +6,12 @@ namespace Innovayse.Hostpanel.Plugins.Square.Domain;
 /// </summary>
 /// <param name="Type">The event type, for example <c>order.updated</c>; may be <see langword="null"/>.</param>
 /// <param name="OrderId">The id of the order the event is about, or <see langword="null"/> when it names none.</param>
-internal sealed record SquareWebhookEvent(string? Type, string? OrderId)
+/// <param name="DisputedPaymentId">The id of the disputed payment of a dispute event, or <see langword="null"/>.</param>
+internal sealed record SquareWebhookEvent(string? Type, string? OrderId, string? DisputedPaymentId = null)
 {
+    /// <summary>The event types of a dispute, which name the payment that is disputed and not its order.</summary>
+    private static readonly string[] DisputeTypes = ["dispute.created", "dispute.state.updated"];
+
     /// <summary>The event types of an order, which name the order they are about.</summary>
     private static readonly string[] OrderTypes = ["order.created", "order.updated"];
 
@@ -23,5 +27,16 @@ internal sealed record SquareWebhookEvent(string? Type, string? OrderId)
         && (OrderTypes.Contains(Type, StringComparer.Ordinal) || PaymentTypes.Contains(Type, StringComparer.Ordinal))
         && !string.IsNullOrWhiteSpace(OrderId)
             ? OrderId.Trim()
+            : null;
+
+    /// <summary>
+    /// Gets the payment whose order the host should read because a dispute event names it, or <see langword="null"/>
+    /// for any other event. A dispute names no order, so the plugin asks Square which order the payment settles.
+    /// </summary>
+    public string? PaymentToResolve =>
+        Type is not null
+        && DisputeTypes.Contains(Type, StringComparer.Ordinal)
+        && !string.IsNullOrWhiteSpace(DisputedPaymentId)
+            ? DisputedPaymentId.Trim()
             : null;
 }

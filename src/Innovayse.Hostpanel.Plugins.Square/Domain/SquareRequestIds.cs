@@ -10,6 +10,9 @@ internal static class SquareRequestIds
     /// <summary>The separator between the fields that are hashed; none of them can contain a line break.</summary>
     private const char FieldSeparator = '\n';
 
+    /// <summary>The separator between the lines of an order, which cannot occur in a field that is hashed.</summary>
+    private const char LineSeparator = '';
+
     /// <summary>The word that keeps the key of a cancel apart from any key made from an order id alone.</summary>
     private const string CancelWord = "cancel";
 
@@ -30,6 +33,8 @@ internal static class SquareRequestIds
     /// </param>
     /// <param name="buyerEmail">The address the page prefills, or <see langword="null"/> for none.</param>
     /// <param name="merchantSupportEmail">The support address of the page, or <see langword="null"/> for none.</param>
+    /// <param name="lines">The lines of the order, or <see langword="null"/> for none.</param>
+    /// <param name="methods">The wallet methods the administrator set, or <see langword="null"/> for none.</param>
     /// <returns>The key, 43 characters of URL-safe base64.</returns>
     public static string ForPaymentLink(
         string orderNumber,
@@ -39,7 +44,9 @@ internal static class SquareRequestIds
         string returnUrl,
         string? description,
         string? buyerEmail = null,
-        string? merchantSupportEmail = null)
+        string? merchantSupportEmail = null,
+        IReadOnlyList<SquareOrderLine>? lines = null,
+        SquareAcceptedMethods? methods = null)
     {
         var text = string.Join(
             FieldSeparator,
@@ -50,7 +57,11 @@ internal static class SquareRequestIds
             returnUrl,
             description ?? string.Empty,
             buyerEmail ?? string.Empty,
-            merchantSupportEmail ?? string.Empty);
+            merchantSupportEmail ?? string.Empty,
+            string.Join(
+                LineSeparator,
+                (lines ?? []).Select(l => $"{l.Name}{FieldSeparator}{l.Quantity}{FieldSeparator}{l.UnitAmountMinor}")),
+            MethodsText(methods));
         return Digest(text);
     }
 
@@ -80,6 +91,17 @@ internal static class SquareRequestIds
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(refundId);
         return Digest(refundId);
+    }
+
+    /// <summary>Writes the wallet choices as text, so a changed choice is another key.</summary>
+    /// <param name="methods">The choices, or <see langword="null"/>.</param>
+    /// <returns>The text; empty when nothing is set.</returns>
+    private static string MethodsText(SquareAcceptedMethods? methods)
+    {
+        return methods is null || methods.IsUnset
+            ? string.Empty
+            : string.Join(',', new[] { methods.ApplePay, methods.GooglePay, methods.CashAppPay, methods.AfterpayClearpay }
+                .Select(m => m is null ? "-" : m.Value ? "1" : "0"));
     }
 
     /// <summary>

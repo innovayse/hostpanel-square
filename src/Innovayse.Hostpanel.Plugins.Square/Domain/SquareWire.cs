@@ -43,6 +43,14 @@ internal static class SquareWire
             ["FAILED"] = SquareRefundStatus.Failed,
         };
 
+    /// <summary>The dispute states the plugin acts on, as Square writes them.</summary>
+    internal static readonly IReadOnlyDictionary<string, SquareDisputeState> DisputeStateWords =
+        new Dictionary<string, SquareDisputeState>(StringComparer.Ordinal)
+        {
+            ["LOST"] = SquareDisputeState.Lost,
+            ["ACCEPTED"] = SquareDisputeState.Accepted,
+        };
+
     /// <summary>
     /// Reads the state of an order. Only the exact upper case word counts: another case, a list such as
     /// <c>COMPLETED, FAILED</c>, a number, an empty word and a word that is not in the table all read as
@@ -77,6 +85,14 @@ internal static class SquareWire
     public static SquareRefundStatus RefundStatus(string? raw)
     {
         return Parse(raw, RefundStatusWords, SquareRefundStatus.Unknown);
+    }
+
+    /// <summary>Reads the state word of a dispute.</summary>
+    /// <param name="raw">The word Square sent, or <see langword="null"/>.</param>
+    /// <returns>The state; <see cref="SquareDisputeState.Other"/> for any word the plugin does not act on.</returns>
+    public static SquareDisputeState DisputeState(string? raw)
+    {
+        return Parse(raw, DisputeStateWords, SquareDisputeState.Other);
     }
 
     /// <summary>Looks a word up in the table of an enum.</summary>

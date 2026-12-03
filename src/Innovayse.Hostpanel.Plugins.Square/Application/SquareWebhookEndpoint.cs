@@ -3,6 +3,7 @@ using Hostpanel.Sdk.Plugins.Endpoints;
 using Hostpanel.Sdk.Plugins.Host;
 using Innovayse.Hostpanel.Plugins.Square.Application.Interfaces;
 using Innovayse.Hostpanel.Plugins.Square.Domain;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
 
 namespace Innovayse.Hostpanel.Plugins.Square.Application;
@@ -40,6 +41,9 @@ internal sealed class SquareWebhookEndpoint
     /// <summary>The notification URL of the subscription of the configured mode, or <see langword="null"/> when none is set.</summary>
     private readonly string? _notificationUrl;
 
+    /// <summary>Builds the client that resolves the order of a disputed payment.</summary>
+    private readonly Func<ISquareApi> _clientFactory;
+
     /// <summary>Structured logger.</summary>
     private readonly ILogger _logger;
 
@@ -49,13 +53,22 @@ internal sealed class SquareWebhookEndpoint
     /// <param name="notificationUrl">
     /// The notification URL of the subscription of the configured mode, or <see langword="null"/> when none is set.
     /// </param>
+    /// <param name="clientFactory">
+    /// Builds the client that asks Square which order a disputed payment settles; called only for a dispute event, and
+    /// throws a refusal when the access token of the mode is not set.
+    /// </param>
     /// <param name="logger">Structured logger.</param>
     public SquareWebhookEndpoint(
-        ISquareWebhookReader reader, string? signatureKey, string? notificationUrl, ILogger logger)
+        ISquareWebhookReader reader,
+        string? signatureKey,
+        string? notificationUrl,
+        Func<ISquareApi> clientFactory,
+        ILogger logger)
     {
         _reader = reader;
         _signatureKey = signatureKey;
         _notificationUrl = notificationUrl;
+        _clientFactory = clientFactory;
         _logger = logger;
     }
 
@@ -89,9 +102,24 @@ internal sealed class SquareWebhookEndpoint
             return Answer(BadRequestStatus, "The body is not a webhook notification.");
         }
 
-        if (webhookEvent.OrderToRead is { } orderId)
+        var orderId = webhookEvent.OrderToRead;
+        if (orderId is null && webhookEvent.PaymentToResolve is { } paymentId)
         {
-            await RequestReadAsync(call.Host, orderId, ct);
+            try
+            {
+                orderId = (await _clientFactory().GetPaymentAsync(paymentId, ct)).OrderId;
+            }
+            catch (Exception ex) when (ex is SquareApiException or SquareRefusalException)
+            {
+                // 503 makes Square deliver the dispute again; the failure kind is logged, never a body.
+                _logger.LogWarning("The order of a disputed payment could not be read: {Reason}", ex.GetType().Name);
+                return Answer(UnavailableStatus, "The disputed payment could not be read.");
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(orderId))
+        {
+            await RequestReadAsync(call.Host, orderId.Trim(), ct);
         }
 
         return Answer(AcceptedStatus, "Accepted.");

@@ -27,7 +27,6 @@ public sealed class SquarePaymentGatewayStatusTests
         { SquareSamples.PaidOrder(), SquareSamples.Payment(status: "FAILED") },
         { SquareSamples.Order("COMPLETED"), SquareSamples.Payment() },
         { SquareSamples.Order("COMPLETED", []), SquareSamples.Payment() },
-        { SquareSamples.Order("COMPLETED", [SquareSamples.PaymentId, "SECONDPAYMENT"]), SquareSamples.Payment() },
     };
 
     /// <summary>
@@ -377,5 +376,163 @@ public sealed class SquarePaymentGatewayStatusTests
         Assert.Equal("Square get order answered HTTP 401 UNAUTHORIZED", warning.Message);
         Assert.DoesNotContain(GatewayHarness.SandboxToken, warning.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(SquareSamples.Detail, warning.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>An order paid with two tenders is paid when both payments are completed: the amounts add up.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_TwoTendersBothCompleted_ReportsPaidWithBothPayments()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            SquareSamples.OrderPath,
+            HttpStatusCode.OK,
+            SquareSamples.Order("COMPLETED", [SquareSamples.PaymentId, SquareSamples.SecondPaymentId]));
+        harness.Handler.Reply(
+            HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, SquareSamples.Payment(amount: 600));
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            SquareSamples.SecondPaymentPath,
+            HttpStatusCode.OK,
+            SquareSamples.Payment(amount: 450, id: SquareSamples.SecondPaymentId));
+
+        var status = await harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Paid, status.State);
+        Assert.Equal(SquareSamples.PaymentId + "+" + SquareSamples.SecondPaymentId, status.TransactionId);
+        Assert.Equal(1050, status.AmountMinor);
+        Assert.Equal("840", status.Currency);
+    }
+
+    /// <summary>An order whose second payment is not completed stays pending, so no partial payment closes the invoice.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_TwoTendersOneNotCompleted_StaysPending()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            SquareSamples.OrderPath,
+            HttpStatusCode.OK,
+            SquareSamples.Order("COMPLETED", [SquareSamples.PaymentId, SquareSamples.SecondPaymentId]));
+        harness.Handler.Reply(
+            HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, SquareSamples.Payment(amount: 600));
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            SquareSamples.SecondPaymentPath,
+            HttpStatusCode.OK,
+            SquareSamples.Payment(status: "APPROVED", amount: 450, id: SquareSamples.SecondPaymentId));
+
+        var status = await harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Pending, status.State);
+        Assert.Null(status.TransactionId);
+    }
+
+    /// <summary>Builds a harness whose order is paid and whose disputes page is the given one.</summary>
+    /// <param name="disputes">The answer of the list-disputes call.</param>
+    /// <returns>The harness.</returns>
+    private static GatewayHarness PaidWithDisputes(string disputes)
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, SquareSamples.PaidOrder());
+        harness.Handler.Reply(HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, SquareSamples.Payment());
+        harness.Handler.Replace(HttpMethod.Get, SquareSamples.DisputesPath, HttpStatusCode.OK, disputes);
+        return harness;
+    }
+
+    /// <summary>A lost or accepted dispute of the payment makes the paid order reversed, with no transaction.</summary>
+    /// <param name="state">The state of the dispute.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("LOST")]
+    [InlineData("ACCEPTED")]
+    public async Task GetStatusAsync_PaymentDisputeLostOrAccepted_ReportsReversed(string state)
+    {
+        var harness = PaidWithDisputes(SquareSamples.Disputes(state));
+
+        var status = await harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Reversed, status.State);
+        Assert.Null(status.TransactionId);
+        var request = Assert.Single(harness.Handler.Requests, r => r.Path == SquareSamples.DisputesPath);
+        Assert.Equal(HttpMethod.Get, request.Method);
+    }
+
+    /// <summary>A dispute that is open or won, or one of another payment, leaves the order paid.</summary>
+    /// <param name="state">The state of the dispute.</param>
+    /// <param name="paymentId">The payment the dispute names.</param>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Theory]
+    [InlineData("EVIDENCE_REQUIRED", SquareSamples.PaymentId)]
+    [InlineData("WON", SquareSamples.PaymentId)]
+    [InlineData("LOST", "ANOTHERPAYMENT")]
+    public async Task GetStatusAsync_DisputeNotTakingThePaymentBack_StaysPaid(string state, string paymentId)
+    {
+        var harness = PaidWithDisputes(SquareSamples.Disputes(state, paymentId));
+
+        var status = await harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Paid, status.State);
+        Assert.Equal(SquareSamples.PaymentId, status.TransactionId);
+    }
+
+    /// <summary>The disputes are read page by page: a lost dispute on the second page still reverses the payment.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_LostDisputeOnTheSecondPage_ReportsReversed()
+    {
+        var harness = PaidWithDisputes(SquareSamples.Disputes("WON", cursor: "PAGE2"));
+        harness.Handler.Reply(HttpMethod.Get, SquareSamples.DisputesPath, HttpStatusCode.OK, SquareSamples.Disputes("LOST"));
+
+        var status = await harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Reversed, status.State);
+        Assert.Equal(2, harness.Handler.Requests.Count(r => r.Path == SquareSamples.DisputesPath));
+    }
+
+    /// <summary>A token that may not read disputes cannot tell, so the payment stays paid and a warning says so.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_DisputesForbidden_StaysPaidWithAWarning()
+    {
+        var harness = PaidWithDisputes(SquareSamples.Disputes());
+        harness.Handler.Replace(
+            HttpMethod.Get, SquareSamples.DisputesPath, HttpStatusCode.Forbidden, SquareSamples.Error("FORBIDDEN"));
+
+        var status = await harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.Equal(GatewayPaymentState.Paid, status.State);
+        Assert.Contains(
+            harness.Logger.Entries,
+            e => e.Level == LogLevel.Warning && e.Message.Contains("refused to list disputes", StringComparison.Ordinal));
+        Assert.DoesNotContain(harness.Logger.Entries, e => e.Message.Contains(SquareSamples.Detail, StringComparison.Ordinal));
+    }
+
+    /// <summary>An outage while the disputes are read is raised, so the host asks again and never records a guess.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_DisputesUnavailable_IsRaised()
+    {
+        var harness = PaidWithDisputes(SquareSamples.Disputes());
+        harness.Handler.Replace(
+            HttpMethod.Get, SquareSamples.DisputesPath, HttpStatusCode.ServiceUnavailable, SquareSamples.Error("X"));
+
+        await Assert.ThrowsAsync<SquareApiException>(
+            () => harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None));
+    }
+
+    /// <summary>An order that is not paid does not read the disputes at all.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_OpenOrder_DoesNotReadTheDisputes()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(HttpMethod.Get, SquareSamples.OrderPath, HttpStatusCode.OK, SquareSamples.Order("OPEN"));
+
+        await harness.Gateway.GetStatusAsync(SquareSamples.OrderId, CancellationToken.None);
+
+        Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.DisputesPath);
     }
 }

@@ -1,6 +1,7 @@
 using System.Net;
 using Hostpanel.Sdk.Plugins.Payment;
 using Innovayse.Hostpanel.Plugins.Square.Domain;
+using Innovayse.Hostpanel.Plugins.Square.Domain.Enums;
 using Innovayse.Hostpanel.Plugins.Square.Domain.Exceptions;
 using Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
 using Innovayse.Hostpanel.Plugins.Square.Tests.Support;
@@ -471,5 +472,54 @@ public sealed class SquarePaymentGatewayRefundTests
             () => plugin.RefundAsync(SquareSamples.OrderId, 300, CancellationToken.None));
 
         Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>An order paid with two payments is not refunded through one refund, and nothing is sent.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_OrderPaidWithTwoPayments_IsRefusedAndSendsNothing()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            SquareSamples.OrderPath,
+            HttpStatusCode.OK,
+            SquareSamples.Order("COMPLETED", [SquareSamples.PaymentId, SquareSamples.SecondPaymentId]));
+        harness.Handler.Reply(
+            HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, SquareSamples.Payment(amount: 600));
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            SquareSamples.SecondPaymentPath,
+            HttpStatusCode.OK,
+            SquareSamples.Payment(amount: 450, id: SquareSamples.SecondPaymentId));
+
+        var refusal = await Assert.ThrowsAsync<SquareRefusalException>(
+            () => harness.Gateway.RefundAsync(SquareSamples.RefundInstruction(), CancellationToken.None));
+
+        Assert.Equal(SquareRefusalKind.RefundNeedsOnePayment, refusal.Kind);
+        Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
+    }
+
+    /// <summary>The joined transaction id of a multi payment order is read payment by payment and refused the same way.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task RefundAsync_JoinedTransactionId_IsRefusedAndSendsNothing()
+    {
+        var harness = new GatewayHarness();
+        harness.Handler.Reply(
+            HttpMethod.Get, SquareSamples.PaymentPath, HttpStatusCode.OK, SquareSamples.Payment(amount: 600));
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            SquareSamples.SecondPaymentPath,
+            HttpStatusCode.OK,
+            SquareSamples.Payment(amount: 450, id: SquareSamples.SecondPaymentId));
+        var instruction = SquareSamples.RefundInstruction(
+            transactionId: SquareSamples.PaymentId + "+" + SquareSamples.SecondPaymentId);
+
+        var refusal = await Assert.ThrowsAsync<SquareRefusalException>(
+            () => harness.Gateway.RefundAsync(instruction, CancellationToken.None));
+
+        Assert.Equal(SquareRefusalKind.RefundNeedsOnePayment, refusal.Kind);
+        Assert.DoesNotContain(harness.Handler.Requests, r => r.Path == SquareSamples.RefundsPath);
     }
 }

@@ -20,6 +20,8 @@ public sealed class SquareRefusalExceptionTests
                 ("sandbox_access_token", "Square: the 'sandbox_access_token' setting is not a valid access token."),
             [SquareRefusalKind.UnsupportedCurrency] =
                 ("XXX", "Square: 'XXX' is not a currency this plugin charges in."),
+            [SquareRefusalKind.FlagSettingInvalid] =
+                ("accept_apple_pay", "Square: the 'accept_apple_pay' setting must be true or false."),
             [SquareRefusalKind.EmailSettingInvalid] =
                 ("merchant_support_email", "Square: the 'merchant_support_email' setting is not an e-mail address."),
         };
@@ -56,6 +58,7 @@ public sealed class SquareRefusalExceptionTests
     [InlineData(nameof(SquareRefusalKind.RefundedTotalUnreadable))]
     [InlineData(nameof(SquareRefusalKind.RefundNotFound))]
     [InlineData(nameof(SquareRefusalKind.CancelNotAccepted))]
+    [InlineData(nameof(SquareRefusalKind.RefundNeedsOnePayment))]
     public void Message_KindThatNamesNothing_IsFixed(string kind)
     {
         var exception = new SquareRefusalException(Enum.Parse<SquareRefusalKind>(kind));

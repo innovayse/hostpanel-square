@@ -36,7 +36,16 @@ internal static class SquareSamples
     /// <summary>The path of the sample refund.</summary>
     public const string RefundPath = "/v2/refunds/" + RefundId;
 
-    /// <summary>The path that creates a payment link.</summary>
+    /// <summary>The path that lists the disputes of a location.</summary>
+    public const string DisputesPath = "/v2/disputes";
+
+    /// <summary>The second payment of an order paid with two tenders.</summary>
+    public const string SecondPaymentId = "SYNTHPAYMENT0002";
+
+    /// <summary>The path of the second payment.</summary>
+    public const string SecondPaymentPath = "/v2/payments/" + SecondPaymentId;
+
+    /// <summary>The path of the payment links collection.</summary>
     public const string PaymentLinksPath = "/v2/online-checkout/payment-links";
 
     /// <summary>The path that creates a refund.</summary>
@@ -175,6 +184,30 @@ internal static class SquareSamples
         var why = reason is null ? string.Empty : ",\"reason\":\"" + reason + "\"";
         return "{\"refund\":{\"id\":\"" + id + "\",\"status\":\"" + status + "\",\"payment_id\":\"" + PaymentId + "\""
             + why + "}}";
+    }
+
+    /// <summary>Builds the answer of the list-disputes call.</summary>
+    /// <param name="state">The state of the one dispute listed, or <see langword="null"/> for an empty page.</param>
+    /// <param name="paymentId">The payment the dispute names.</param>
+    /// <param name="cursor">The cursor of the next page, or <see langword="null"/> for the last page.</param>
+    /// <returns>The JSON.</returns>
+    public static string Disputes(string? state = null, string paymentId = PaymentId, string? cursor = null)
+    {
+        var dispute = state is null
+            ? string.Empty
+            : "{\"id\":\"SYNTHDISPUTE1\",\"state\":\"" + state + "\",\"disputed_payment\":{\"payment_id\":\""
+                + paymentId + "\"}}";
+        var next = cursor is null ? string.Empty : ",\"cursor\":\"" + cursor + "\"";
+        return "{\"disputes\":[" + dispute + "]" + next + "}";
+    }
+
+    /// <summary>Builds an instruction that carries invoice lines.</summary>
+    /// <param name="amountMinor">The amount to charge, in minor units.</param>
+    /// <param name="lines">The invoice lines.</param>
+    /// <returns>The instruction.</returns>
+    public static PaymentInstruction InstructionWithLines(long amountMinor, params PaymentInvoiceLine[] lines)
+    {
+        return Instruction(amountMinor: amountMinor) with { Lines = lines };
     }
 
     /// <summary>Builds an error answer the way Square writes it, with a detail the plugin must never repeat.</summary>

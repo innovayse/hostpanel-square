@@ -161,4 +161,18 @@ public sealed class SquarePaymentGatewayConnectionCheckTests
         Assert.NotNull(report.Detail);
         Assert.Empty(harness.Handler.Requests);
     }
+
+    /// <summary>A wallet setting that is neither true nor false is unavailable, and no call is made.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task GetStatusAsync_WalletSettingNotTrueOrFalse_IsUnavailableWithoutACall()
+    {
+        var harness = GatewayHarness.With(SquareConfigKeys.AcceptCashAppPay, "sometimes");
+
+        var report = await harness.Gateway.GetStatusAsync(CancellationToken.None);
+
+        Assert.Equal(PluginHealth.Unavailable, report.Health);
+        Assert.Contains(SquareConfigKeys.AcceptCashAppPay, report.Detail, StringComparison.Ordinal);
+        Assert.Empty(harness.Handler.Requests);
+    }
 }

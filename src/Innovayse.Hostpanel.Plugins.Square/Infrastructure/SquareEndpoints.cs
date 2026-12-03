@@ -7,7 +7,7 @@ namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure;
 internal static class SquareEndpoints
 {
     /// <summary>The API version every call is made against, sent in the <c>Square-Version</c> header.</summary>
-    public const string ApiVersion = "2024-10-17";
+    public const string ApiVersion = "2026-11-18";
 
     /// <summary>The payment links collection: create a payment link.</summary>
     public const string PaymentLinks = "/v2/online-checkout/payment-links";
@@ -20,6 +20,9 @@ internal static class SquareEndpoints
 
     /// <summary>The payments collection.</summary>
     private const string Payments = "/v2/payments";
+
+    /// <summary>The disputes collection.</summary>
+    private const string Disputes = "/v2/disputes";
 
     /// <summary>The locations collection.</summary>
     private const string Locations = "/v2/locations";
@@ -69,5 +72,15 @@ internal static class SquareEndpoints
     public static string Refund(string refundId)
     {
         return $"{Refunds}/{Uri.EscapeDataString(refundId)}";
+    }
+
+    /// <summary>Gets the path of one page of the disputes of a location.</summary>
+    /// <param name="locationId">The Square location id; escaped so it can never change the query.</param>
+    /// <param name="cursor">The cursor of the page to read, or <see langword="null"/> for the first page.</param>
+    /// <returns>The path with its query.</returns>
+    public static string DisputesOf(string locationId, string? cursor)
+    {
+        var path = $"{Disputes}?location_id={Uri.EscapeDataString(locationId)}";
+        return cursor is null ? path : $"{path}&cursor={Uri.EscapeDataString(cursor)}";
     }
 }

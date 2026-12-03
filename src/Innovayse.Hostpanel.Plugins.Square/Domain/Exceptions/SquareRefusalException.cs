@@ -59,6 +59,10 @@ internal sealed class SquareRefusalException : InvalidOperationException
                 $"Square: the refund of payment {subject} came back without a refund id, so it cannot be confirmed.",
             SquareRefusalKind.CancelNotAccepted => "Square: Square did not cancel the order.",
             SquareRefusalKind.EmailSettingInvalid => $"Square: the '{subject}' setting is not an e-mail address.",
+            SquareRefusalKind.FlagSettingInvalid => $"Square: the '{subject}' setting must be true or false.",
+            SquareRefusalKind.RefundNeedsOnePayment =>
+                "Square: the order was paid with several payments, so it cannot be refunded here. "
+                + "Refund each payment in the Square dashboard.",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Not a refusal kind."),
         };
     }
