@@ -14,6 +14,6 @@ internal sealed record SquareWebhookWire(
     /// <returns>The event.</returns>
     public SquareWebhookEvent ToDomain()
     {
-        return new SquareWebhookEvent(Type, Data?.Object?.OrderId());
+        return new SquareWebhookEvent(Type, Data?.Object?.OrderId(), Data?.Object?.Dispute?.DisputedPayment?.PaymentId);
     }
 }

@@ -6,6 +6,25 @@ All notable changes to this plugin are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0]
+
+### Added
+
+- The payment link is made for an `order` instead of a quick pay item: the order number is the order's `reference_id` and the invoice lines the host sends (`PaymentInstruction.Lines`) are its `line_items` whenever they add up exactly to the amount, otherwise one line carries the whole amount.
+- Four optional settings, `accept_apple_pay`, `accept_google_pay`, `accept_cash_app_pay` and `accept_afterpay_clearpay`, for `checkout_options.accepted_payment_methods`. A setting left empty is not sent.
+- An order paid with several tenders (for example a gift card and a card) is now paid when every payment is completed and in one currency, with the sum of the amounts and the payment ids joined with `+` as the transaction. Before, it stayed pending although money was taken. Such an order is not refunded by one refund: it is refused and its payments are refunded in the Square dashboard.
+- A paid order is checked against the disputes of the location: a payment whose dispute was lost or accepted is reported as `Reversed` (SDK 3.19.0). The webhook accepts `dispute.created` and `dispute.state.updated`, resolves the order of the disputed payment and asks the host to read it. A token without the permission to read disputes leaves the order paid and logs a warning.
+
+### Changed
+
+- The plugin is built on `Hostpanel.Sdk` 3.19.0 and `minHostVersion` is 0.12.0, the first host release that handles the `Reversed` state.
+- The `Square-Version` header is raised from `2024-10-17` to `2026-11-18`.
+- Existing payment links stay valid; the idempotency key of a new link now also covers the lines and the wallet settings.
+
+### Not done
+
+- Cards on file for renewals (`IStoredCredentialPlugin`) needs SDK members that 3.19.0 does not have (the callback base URL and a structured client token for `BeginSaveMethodAsync`, and a way for `CompleteSaveMethodAsync` to receive the Web Payments SDK token), so it is not part of this release.
+
 ## [1.4.0]
 
 ### Added

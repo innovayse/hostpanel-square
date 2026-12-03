@@ -12,7 +12,8 @@ namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
 internal sealed record SquareWebhookObjectWire(
     [property: JsonPropertyName("order_created")] SquareWebhookOrderWire? OrderCreated,
     [property: JsonPropertyName("order_updated")] SquareWebhookOrderWire? OrderUpdated,
-    [property: JsonPropertyName("payment")] SquareWebhookOrderWire? Payment)
+    [property: JsonPropertyName("payment")] SquareWebhookOrderWire? Payment,
+    [property: JsonPropertyName("dispute")] SquareWebhookDisputeWire? Dispute = null)
 {
     /// <summary>Gets the order id the object names, whichever member holds it.</summary>
     /// <returns>The order id, or <see langword="null"/> when the object names none.</returns>

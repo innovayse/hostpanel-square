@@ -46,4 +46,15 @@ public sealed class SquareWebhookReaderTests
         Assert.Null(new SquareWebhookReader().Read("[1]"u8));
         Assert.Null(new SquareWebhookReader().Read("null"u8));
     }
+
+    /// <summary>A dispute event names the disputed payment and no order to read.</summary>
+    [Fact]
+    public void Read_DisputeEvent_NamesThePaymentToResolve()
+    {
+        var read = new SquareWebhookReader().Read(Encoding.UTF8.GetBytes(WebhookCalls.DisputeCreated("PAYSYNTH")));
+
+        Assert.Null(read?.OrderToRead);
+        Assert.Equal("PAYSYNTH", read?.PaymentToResolve);
+        Assert.Null(new SquareWebhookReader().Read(Encoding.UTF8.GetBytes(WebhookCalls.OrderUpdated("O1")))?.PaymentToResolve);
+    }
 }

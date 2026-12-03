@@ -39,6 +39,8 @@ internal sealed class GatewayHarness
         }
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        // A paid order is also looked up among the disputes; by default the location has none.
+        Handler.Reply(HttpMethod.Get, SquareSamples.DisputesPath, System.Net.HttpStatusCode.OK, SquareSamples.Disputes());
         Gateway = new SquarePaymentGateway(configuration, Logger, new HttpClient(Handler), Time);
     }
 

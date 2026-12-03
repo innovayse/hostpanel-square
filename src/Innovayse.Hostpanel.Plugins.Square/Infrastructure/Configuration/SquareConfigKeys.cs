@@ -27,6 +27,18 @@ internal static class SquareConfigKeys
     /// <summary>The address the checkout page shows for questions about a payment; optional.</summary>
     public const string MerchantSupportEmail = "merchant_support_email";
 
+    /// <summary>Whether Apple Pay is offered on the checkout page; optional, unset keeps Square's choice.</summary>
+    public const string AcceptApplePay = "accept_apple_pay";
+
+    /// <summary>Whether Google Pay is offered on the checkout page; optional, unset keeps Square's choice.</summary>
+    public const string AcceptGooglePay = "accept_google_pay";
+
+    /// <summary>Whether Cash App Pay is offered on the checkout page; optional, unset keeps Square's choice.</summary>
+    public const string AcceptCashAppPay = "accept_cash_app_pay";
+
+    /// <summary>Whether Afterpay or Clearpay is offered on the checkout page; optional, unset keeps Square's choice.</summary>
+    public const string AcceptAfterpayClearpay = "accept_afterpay_clearpay";
+
     /// <summary>The signature key of the sandbox webhook subscription; stored encrypted by the host.</summary>
     public const string SandboxWebhookSignatureKey = "sandbox_webhook_signature_key";
 

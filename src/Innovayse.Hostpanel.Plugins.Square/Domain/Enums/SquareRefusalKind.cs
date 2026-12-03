@@ -42,4 +42,10 @@ internal enum SquareRefusalKind
 
     /// <summary>A setting that holds an e-mail address holds something that cannot be sent as one.</summary>
     EmailSettingInvalid = 12,
+
+    /// <summary>A setting that holds a true or false choice holds something else.</summary>
+    FlagSettingInvalid = 13,
+
+    /// <summary>The order was paid with several payments, which are not refunded one by one through a single refund.</summary>
+    RefundNeedsOnePayment = 14,
 }

@@ -134,6 +134,20 @@ public sealed class PluginManifestTests
         Assert.Equal(PluginSettingType.Secret, settings[SquareConfigKeys.ProductionWebhookSignatureKey].Type);
         Assert.Equal(PluginSettingType.Text, settings[SquareConfigKeys.SandboxWebhookNotificationUrl].Type);
         Assert.Equal(PluginSettingType.Text, settings[SquareConfigKeys.ProductionWebhookNotificationUrl].Type);
+        Assert.All(
+            new[]
+            {
+                SquareConfigKeys.AcceptApplePay,
+                SquareConfigKeys.AcceptGooglePay,
+                SquareConfigKeys.AcceptCashAppPay,
+                SquareConfigKeys.AcceptAfterpayClearpay,
+            },
+            key =>
+            {
+                Assert.Equal(PluginSettingType.Boolean, settings[key].Type);
+                Assert.False(settings[key].Required);
+                Assert.Null(settings[key].Default);
+            });
 
         var mode = settings[SquareConfigKeys.Mode];
         Assert.Equal(PluginSettingType.Select, mode.Type);
@@ -161,6 +175,10 @@ public sealed class PluginManifestTests
             SquareConfigKeys.ProductionWebhookSignatureKey,
             SquareConfigKeys.SandboxWebhookNotificationUrl,
             SquareConfigKeys.ProductionWebhookNotificationUrl,
+            SquareConfigKeys.AcceptApplePay,
+            SquareConfigKeys.AcceptGooglePay,
+            SquareConfigKeys.AcceptCashAppPay,
+            SquareConfigKeys.AcceptAfterpayClearpay,
         }.OrderBy(k => k, StringComparer.Ordinal).ToArray();
 
         Assert.Equal(read, declared);

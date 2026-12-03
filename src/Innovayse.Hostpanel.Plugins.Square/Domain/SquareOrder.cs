@@ -18,6 +18,9 @@ namespace Innovayse.Hostpanel.Plugins.Square.Domain;
 internal sealed record SquareOrder(
     string? Id, string? State, IReadOnlyList<string?> TenderPaymentIds, long? Version = null)
 {
+    /// <summary>The most tenders an order is read with; more is not a payment the host expects and stays unproven.</summary>
+    public const int MaxTenders = 10;
+
     /// <summary>
     /// Gets the parsed state; a word the plugin does not act on reads as <see cref="SquareOrderState.Unknown"/>.
     /// </summary>
@@ -35,20 +38,26 @@ internal sealed record SquareOrder(
     }
 
     /// <summary>
-    /// Gets the payment that settles the order, when the order is the one asked for, is completed and was paid by
-    /// exactly one tender that names a payment. An order paid in parts, or by a tender without a payment, has no single
-    /// payment the plugin could check or refund.
+    /// Gets the payments that settle the order, when the order is the one asked for, is completed and every one of its
+    /// tenders names a payment. An order paid with several tenders (a gift card and a card, for example) names one
+    /// payment per tender; the order is paid only when all of them check out. A tender without a payment, a payment
+    /// named twice and more tenders than <see cref="MaxTenders"/> leave the order unproven.
     /// </summary>
     /// <param name="requestedId">The order id the host asked about.</param>
-    /// <returns>The payment id to read, or <see langword="null"/> when there is none.</returns>
-    public string? SettlingPaymentId(string requestedId)
+    /// <returns>The payment ids to read, in the order of the tenders, or <see langword="null"/> when there are none.</returns>
+    public IReadOnlyList<string>? SettlingPaymentIds(string requestedId)
     {
-        if (!IsFor(requestedId) || Kind != SquareOrderState.Completed || TenderPaymentIds.Count != 1)
+        if (!IsFor(requestedId)
+            || Kind != SquareOrderState.Completed
+            || TenderPaymentIds.Count is 0 or > MaxTenders)
         {
             return null;
         }
 
-        return string.IsNullOrEmpty(TenderPaymentIds[0]) ? null : TenderPaymentIds[0];
+        var ids = TenderPaymentIds.OfType<string>().Where(id => !string.IsNullOrEmpty(id)).ToList();
+        return ids.Count == TenderPaymentIds.Count && ids.Distinct(StringComparer.Ordinal).Count() == ids.Count
+            ? ids
+            : null;
     }
 
     /// <summary>

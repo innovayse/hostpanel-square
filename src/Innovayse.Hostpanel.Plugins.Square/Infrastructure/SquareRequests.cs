@@ -8,8 +8,8 @@ namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure;
 /// <summary>Builds the JSON bodies this plugin sends to Square.</summary>
 internal static class SquareRequests
 {
-    /// <summary>The most characters Square takes for the name of the item a payment link charges.</summary>
-    private const int NameMaxLength = 255;
+    /// <summary>The longest reference an order holds at Square, in UTF-16 characters.</summary>
+    private const int ReferenceMaxLength = 40;
 
     /// <summary>The most characters Square takes for the note stored on the payment.</summary>
     private const int NoteMaxLength = 500;
@@ -18,35 +18,47 @@ internal static class SquareRequests
     private const string CanceledState = "CANCELED";
 
     /// <summary>
-    /// Builds the create-payment-link body: one item on Square's own checkout page, with the payer returned to the
-    /// host's URL whatever the outcome (the host reads the outcome from the status, not from the URL). The order number
-    /// is kept as the note of the resulting payment. Over-long texts are cut to Square's limits.
+    /// Builds the create-payment-link body: an order on Square's own checkout page, with the payer returned to the
+    /// host's URL whatever the outcome (the host reads the outcome from the status, not from the URL). The order carries
+    /// the host's order number as its reference and the given lines, and the order number is also kept as the note of
+    /// the resulting payment. Over-long texts are cut to Square's limits.
     /// </summary>
     /// <param name="instruction">The host's payment instruction.</param>
     /// <param name="currency">The currency of the amount.</param>
     /// <param name="locationId">The Square location the payment is taken at.</param>
+    /// <param name="lines">The lines of the order; their total is the amount of the instruction.</param>
     /// <param name="buyerEmail">The payer's address to prefill, or <see langword="null"/> to prefill nothing.</param>
     /// <param name="merchantSupportEmail">The address the page shows for questions, or <see langword="null"/>.</param>
+    /// <param name="methods">The wallet methods the administrator set; nothing is sent for those left unset.</param>
     /// <param name="idempotencyKey">The idempotency key of the call.</param>
     /// <returns>The JSON body.</returns>
     public static string CreatePaymentLink(
         PaymentInstruction instruction,
         SquareCurrency currency,
         string locationId,
+        IReadOnlyList<SquareOrderLine> lines,
         string? buyerEmail,
         string? merchantSupportEmail,
+        SquareAcceptedMethods methods,
         string idempotencyKey)
     {
-        var name = string.IsNullOrWhiteSpace(instruction.Description)
-            ? instruction.OrderNumber
-            : instruction.Description;
+        var order = new SquareOrderRequestWire(
+            locationId,
+            SquareText.Limit(instruction.OrderNumber, ReferenceMaxLength),
+            lines
+                .Select(l => new SquareLineItemWire(l.Name, l.Quantity, new SquareMoneyWire(l.UnitAmountMinor, currency.Alpha)))
+                .ToList());
+        var options = new SquareCheckoutOptionsWire(
+            instruction.ReturnUrl,
+            merchantSupportEmail,
+            methods.IsUnset
+                ? null
+                : new SquareAcceptedMethodsWire(
+                    methods.ApplePay, methods.GooglePay, methods.CashAppPay, methods.AfterpayClearpay));
         var body = new SquarePaymentLinkRequestWire(
             idempotencyKey,
-            new SquareQuickPayWire(
-                SquareText.Limit(name, NameMaxLength),
-                new SquareMoneyWire(instruction.AmountMinor, currency.Alpha),
-                locationId),
-            new SquareCheckoutOptionsWire(instruction.ReturnUrl, merchantSupportEmail),
+            order,
+            options,
             SquareText.Limit(instruction.OrderNumber, NoteMaxLength),
             buyerEmail is null ? null : new SquarePrePopulatedDataWire(buyerEmail));
         return JsonSerializer.Serialize(body);

@@ -30,6 +30,15 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     /// <summary>The plugin id as declared in plugin.json.</summary>
     public const string PluginId = "square";
 
+    /// <summary>The raw status reported for a payment Square took back through a dispute.</summary>
+    private const string DisputedStatus = "DISPUTED";
+
+    /// <summary>
+    /// The most pages of disputes read for one payment. A location with more disputes than this many pages holds is
+    /// not read to the end, and the payment then stays paid.
+    /// </summary>
+    private const int MaxDisputePages = 20;
+
     /// <summary>The currency used until an administrator picks another.</summary>
     private const string DefaultCurrency = "USD";
 
@@ -105,7 +114,12 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         var currency = ConfiguredCurrency();
         var locationId = ConfiguredLocationId(mode);
         var supportEmail = ConfiguredSupportEmail();
+        var methods = ConfiguredAcceptedMethods();
         var buyerEmail = SquareBuyerEmails.Normalize(instruction.PayerEmail);
+        var lines = SquareOrderLines.For(
+            instruction.Lines,
+            string.IsNullOrWhiteSpace(instruction.Description) ? instruction.OrderNumber : instruction.Description,
+            instruction.AmountMinor);
         var client = CreateClient(mode);
         var key = SquareRequestIds.ForPaymentLink(
             instruction.OrderNumber,
@@ -115,9 +129,11 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
             instruction.ReturnUrl,
             instruction.Description,
             buyerEmail,
-            supportEmail);
+            supportEmail,
+            lines,
+            methods);
         var link = await client.CreatePaymentLinkAsync(
-            instruction, currency, locationId, buyerEmail, supportEmail, key, ct);
+            instruction, currency, locationId, lines, buyerEmail, supportEmail, methods, key, ct);
 
         if (string.IsNullOrEmpty(link.OrderId))
         {
@@ -134,6 +150,11 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// A paid order is also looked up among the disputes of the location: a payment whose dispute was lost or accepted
+    /// is answered <see cref="GatewayPaymentState.Reversed"/>, because Square took the money back. A token without the
+    /// permission to read disputes cannot tell, so the payment stays paid and a warning says why.
+    /// </remarks>
     /// <exception cref="SquareRefusalException">
     /// Square does not know the order in this mode, but does in the other mode, or a setting of the mode is missing.
     /// </exception>
@@ -163,7 +184,15 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         }
 
         var settlement = await ReadSettlementAsync(client, order, gatewayOrderId, ct);
-        return SquarePaymentStatusMapper.Map(order, settlement, gatewayOrderId, _logger);
+        var status = SquarePaymentStatusMapper.Map(order, settlement, gatewayOrderId, _logger);
+        if (status.State == GatewayPaymentState.Paid
+            && settlement is not null
+            && await WasTakenBackAsync(client, ConfiguredLocationId(mode), settlement, ct))
+        {
+            return new GatewayPaymentStatus(GatewayPaymentState.Reversed, null, DisputedStatus);
+        }
+
+        return status;
     }
 
     /// <inheritdoc/>
@@ -180,7 +209,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         var mode = ConfiguredMode();
         var signatureKey = GetConfig(SquareConfigKeys.WebhookSignatureKey(mode))?.Trim();
         var notificationUrl = GetConfig(SquareConfigKeys.WebhookNotificationUrl(mode))?.Trim();
-        return await new SquareWebhookEndpoint(new SquareWebhookReader(), signatureKey, notificationUrl, _logger)
+        return await new SquareWebhookEndpoint(new SquareWebhookReader(), signatureKey, notificationUrl, () => CreateClient(mode), _logger)
             .HandleAsync(call, ct);
     }
 
@@ -205,6 +234,7 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
             locationId = ConfiguredLocationId(mode);
             client = CreateClient(mode);
             _ = ConfiguredSupportEmail();
+            _ = ConfiguredAcceptedMethods();
         }
         catch (SquareRefusalException ex)
         {
@@ -303,8 +333,8 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     /// The amount is not above zero or the earlier total is negative.
     /// </exception>
     /// <exception cref="SquareRefusalException">
-    /// The order is not proven paid, the refunded total cannot be read, a refund the total covers cannot be found, or
-    /// Square did not accept the refund or answered it without an id.
+    /// The order is not proven paid, it was paid with several payments, the refunded total cannot be read, a refund the
+    /// total covers cannot be found, or Square did not accept the refund or answered it without an id.
     /// </exception>
     /// <exception cref="SquareApiException">
     /// Square refused a call or could not be reached.
@@ -320,6 +350,13 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         var client = CreateClient(ConfiguredMode());
         var settlement = await ReadRefundableSettlementAsync(client, instruction, ct)
             ?? throw new SquareRefusalException(SquareRefusalKind.OrderNotPaid);
+
+        // Several payments have no single refund to send, and the total refunded would be read against the wrong one.
+        if (!settlement.IsSinglePayment)
+        {
+            throw new SquareRefusalException(SquareRefusalKind.RefundNeedsOnePayment);
+        }
+
         var refundedMinor = settlement.RefundedMinor
             ?? throw new SquareRefusalException(SquareRefusalKind.RefundedTotalUnreadable);
 
@@ -410,9 +447,73 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
     private static async Task<SquareSettlement?> ReadSettlementAsync(
         ISquareApi client, SquareOrder order, string requestedId, CancellationToken ct)
     {
-        var paymentId = order.SettlingPaymentId(requestedId);
-        var payment = paymentId is null ? null : await client.GetPaymentAsync(paymentId, ct);
-        return SquareSettlement.TryCreate(paymentId, payment, requestedId);
+        var paymentIds = order.SettlingPaymentIds(requestedId);
+        return paymentIds is null ? null : await ReadPaymentsAsync(client, paymentIds, requestedId, ct);
+    }
+
+    /// <summary>Reads each named payment, one after the other, and builds the proof from all of them.</summary>
+    /// <param name="client">The client to ask with.</param>
+    /// <param name="paymentIds">The payment ids to read.</param>
+    /// <param name="orderId">The order id the host asked about.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The proof, or <see langword="null"/> when any payment does not check out.</returns>
+    /// <exception cref="SquareApiException">Square refused a payment read or could not be reached.</exception>
+    private static async Task<SquareSettlement?> ReadPaymentsAsync(
+        ISquareApi client, IReadOnlyList<string> paymentIds, string orderId, CancellationToken ct)
+    {
+        var payments = new List<SquarePayment?>(paymentIds.Count);
+        foreach (var paymentId in paymentIds)
+        {
+            payments.Add(await client.GetPaymentAsync(paymentId, ct));
+        }
+
+        return SquareSettlement.TryCreateAll(paymentIds, payments, orderId);
+    }
+
+    /// <summary>
+    /// Tells whether Square took a settled payment back through a dispute: it reads the disputes of the location page by
+    /// page and looks for one that names a payment of the settlement and was lost or accepted. A token that may not
+    /// read disputes cannot tell, which is not an error of the payment, so it is logged and the payment stays paid.
+    /// </summary>
+    /// <param name="client">The client to ask with.</param>
+    /// <param name="locationId">The location whose disputes are read.</param>
+    /// <param name="settlement">The proof of payment.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns><see langword="true"/> when a payment of the settlement was taken back.</returns>
+    /// <exception cref="SquareApiException">Square refused the read for another reason or could not be reached.</exception>
+    private async Task<bool> WasTakenBackAsync(
+        ISquareApi client, string locationId, SquareSettlement settlement, CancellationToken ct)
+    {
+        var paymentIds = SquareSettlement.SplitPaymentIds(settlement.PaymentId);
+        string? cursor = null;
+        for (var page = 0; page < MaxDisputePages; page++)
+        {
+            SquareDisputePage disputes;
+            try
+            {
+                disputes = await client.ListDisputesAsync(locationId, cursor, ct);
+            }
+            catch (SquareApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                _logger.LogWarning("Square refused to list disputes, so a charge-back cannot be seen for the payment");
+                return false;
+            }
+
+            if (disputes.Disputes.Any(d => paymentIds.Any(d.TookBack)))
+            {
+                return true;
+            }
+
+            if (disputes.Cursor is null)
+            {
+                return false;
+            }
+
+            cursor = disputes.Cursor;
+        }
+
+        _logger.LogWarning("The disputes of the location run over {Pages} pages, so they were not read to the end", MaxDisputePages);
+        return false;
     }
 
     /// <summary>
@@ -435,8 +536,8 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
             return await ReadSettlementAsync(client, order, instruction.GatewayOrderId, ct);
         }
 
-        var payment = await client.GetPaymentAsync(instruction.TransactionId, ct);
-        return SquareSettlement.TryCreate(instruction.TransactionId, payment, instruction.GatewayOrderId);
+        return await ReadPaymentsAsync(
+            client, SquareSettlement.SplitPaymentIds(instruction.TransactionId), instruction.GatewayOrderId, ct);
     }
 
     /// <summary>
@@ -576,6 +677,29 @@ public sealed class SquarePaymentGateway : PaymentGatewayBase, IPaymentCancelPlu
         return SquareBuyerEmails.Normalize(saved)
             ?? throw new SquareRefusalException(
                 SquareRefusalKind.EmailSettingInvalid, SquareConfigKeys.MerchantSupportEmail);
+    }
+
+    /// <summary>Reads the wallet method settings; each one that is empty stays unset and is not sent to Square.</summary>
+    /// <returns>The choices.</returns>
+    /// <exception cref="SquareRefusalException">A setting holds something other than true or false.</exception>
+    private SquareAcceptedMethods ConfiguredAcceptedMethods()
+    {
+        return new SquareAcceptedMethods(
+            ConfiguredFlag(SquareConfigKeys.AcceptApplePay),
+            ConfiguredFlag(SquareConfigKeys.AcceptGooglePay),
+            ConfiguredFlag(SquareConfigKeys.AcceptCashAppPay),
+            ConfiguredFlag(SquareConfigKeys.AcceptAfterpayClearpay));
+    }
+
+    /// <summary>Reads one true or false setting.</summary>
+    /// <param name="key">The setting key.</param>
+    /// <returns>The choice, or <see langword="null"/> while the setting is empty.</returns>
+    /// <exception cref="SquareRefusalException">The setting holds something other than true or false.</exception>
+    private bool? ConfiguredFlag(string key)
+    {
+        return SquareAcceptedMethods.TryParseFlag(GetConfig(key), out var value)
+            ? value
+            : throw new SquareRefusalException(SquareRefusalKind.FlagSettingInvalid, key);
     }
 
     /// <summary>Reads the <c>currency</c> setting, defaulting to US dollars.</summary>

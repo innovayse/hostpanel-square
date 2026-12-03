@@ -202,8 +202,10 @@ public sealed class SquareApiClientTests
             SquareSamples.Instruction(),
             SquareCurrencies.FromAlpha("USD")!,
             GatewayHarness.SandboxLocation,
+            [new SquareOrderLine("Hosting, one month", "1", 1050)],
             null,
             null,
+            SquareAcceptedMethods.Unset,
             "key-1",
             CancellationToken.None);
 
@@ -211,11 +213,14 @@ public sealed class SquareApiClientTests
         Assert.Equal("application/json; charset=utf-8", request.Headers["Content-Type"]);
         var body = request.Read<SquarePaymentLinkRequestWire>();
         Assert.Equal("key-1", body.IdempotencyKey);
-        Assert.Equal("Hosting, one month", body.QuickPay.Name);
-        Assert.Equal(new SquareMoneyWire(1050, "USD"), body.QuickPay.PriceMoney);
-        Assert.Equal(GatewayHarness.SandboxLocation, body.QuickPay.LocationId);
+        Assert.Equal("Hosting, one month", body.Order.LineItems[0].Name);
+        Assert.Equal(new SquareMoneyWire(1050, "USD"), body.Order.LineItems[0].BasePriceMoney);
+        Assert.Equal(GatewayHarness.SandboxLocation, body.Order.LocationId);
         Assert.Equal(SquareSamples.ReturnUrl, body.CheckoutOptions.RedirectUrl);
         Assert.Equal("INV-1", body.PaymentNote);
+        Assert.Equal("INV-1", body.Order.ReferenceId);
+        Assert.Equal("1", body.Order.LineItems[0].Quantity);
+        Assert.Null(body.CheckoutOptions.AcceptedPaymentMethods);
         Assert.Equal(SquareSamples.OrderId, link.OrderId);
         Assert.Equal(SquareSamples.CheckoutUrl, link.Url);
     }
@@ -730,5 +735,38 @@ public sealed class SquareApiClientTests
 
         Assert.Equal(7, withVersion.Version);
         Assert.Null(without.Version);
+    }
+
+    /// <summary>A disputes page is read with its disputes and its cursor, asked for by location and cursor.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ListDisputesAsync_Page_ReadsTheDisputesAndTheCursor()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(
+            HttpMethod.Get, SquareSamples.DisputesPath, HttpStatusCode.OK, SquareSamples.Disputes("LOST", cursor: "NEXT"));
+
+        var page = await CreateClient(handler).ListDisputesAsync(
+            GatewayHarness.SandboxLocation, null, CancellationToken.None);
+
+        Assert.Equal("NEXT", page.Cursor);
+        var dispute = Assert.Single(page.Disputes);
+        Assert.Equal(SquareSamples.PaymentId, dispute.PaymentId);
+        Assert.Equal("LOST", dispute.State);
+        Assert.Equal(SquareSamples.DisputesPath, Assert.Single(handler.Requests).Path);
+    }
+
+    /// <summary>An answer that is not a disputes page is unreadable, and nothing of it is repeated.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task ListDisputesAsync_NotAPage_IsUnreadable()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Reply(HttpMethod.Get, SquareSamples.DisputesPath, HttpStatusCode.OK, "[1]");
+
+        var ex = await Assert.ThrowsAsync<SquareApiException>(
+            () => CreateClient(handler).ListDisputesAsync(GatewayHarness.SandboxLocation, null, CancellationToken.None));
+
+        Assert.Equal(SquareFailureKind.Unreadable, ex.Kind);
     }
 }

@@ -18,6 +18,9 @@ internal static class SquareOperations
     /// <summary>Reading a payment.</summary>
     public const string GetPayment = "get payment";
 
+    /// <summary>Listing the disputes of a location.</summary>
+    public const string ListDisputes = "list disputes";
+
     /// <summary>Reading a refund.</summary>
     public const string GetRefund = "get refund";
 

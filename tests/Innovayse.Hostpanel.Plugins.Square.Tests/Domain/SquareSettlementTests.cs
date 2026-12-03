@@ -101,4 +101,72 @@ public sealed class SquareSettlementTests
         Assert.NotNull(SquareSettlement.TryCreate(PaymentId, unreadable, OrderId));
         Assert.Null(SquareSettlement.TryCreate(PaymentId, unreadable, OrderId)?.RefundedMinor);
     }
+
+    /// <summary>Two completed payments of the order add up, and are named together in the order of the tenders.</summary>
+    [Fact]
+    public void TryCreateAll_TwoCompletedPayments_AddsTheAmountsAndJoinsTheIds()
+    {
+        var settlement = SquareSettlement.TryCreateAll(
+            ["P1", "P2"], [Payment(amount: 600), Payment(amount: 450, id: "P2")], OrderId);
+
+        Assert.NotNull(settlement);
+        Assert.Equal("P1+P2", settlement.PaymentId);
+        Assert.Equal(1050, settlement.AmountMinor);
+        Assert.False(settlement.IsSinglePayment);
+        Assert.Equal(new[] { "P1", "P2" }, SquareSettlement.SplitPaymentIds(settlement.PaymentId));
+    }
+
+    /// <summary>One payment that does not check out leaves the whole order unproven.</summary>
+    [Fact]
+    public void TryCreateAll_OnePaymentNotCompleted_IsNull()
+    {
+        Assert.Null(SquareSettlement.TryCreateAll(
+            ["P1", "P2"], [Payment(amount: 600), Payment(status: "APPROVED", id: "P2")], OrderId));
+        Assert.Null(SquareSettlement.TryCreateAll(["P1", "P2"], [Payment(amount: 600), null], OrderId));
+        Assert.Null(SquareSettlement.TryCreateAll([], [], OrderId));
+        Assert.Null(SquareSettlement.TryCreateAll(["P1"], [], OrderId));
+    }
+
+    /// <summary>Payments in two currencies are never added together.</summary>
+    [Fact]
+    public void TryCreateAll_PaymentsInTwoCurrencies_IsNull()
+    {
+        var other = new SquarePayment("P2", "COMPLETED", OrderId, new SquareMoney(450, "CAD"), null, []);
+
+        Assert.Null(SquareSettlement.TryCreateAll(["P1", "P2"], [Payment(amount: 600), other], OrderId));
+    }
+
+    /// <summary>A single payment is the same proof as <c>TryCreate</c> builds and is refundable on its own.</summary>
+    [Fact]
+    public void TryCreateAll_OnePayment_IsASinglePaymentProof()
+    {
+        var settlement = SquareSettlement.TryCreateAll([PaymentId], [Payment()], OrderId);
+
+        Assert.NotNull(settlement);
+        Assert.True(settlement.IsSinglePayment);
+        Assert.Equal(PaymentId, settlement.PaymentId);
+    }
+
+    /// <summary>Amounts that would overflow a long are not vouched for.</summary>
+    [Fact]
+    public void TryCreateAll_AmountsThatOverflow_IsNull()
+    {
+        Assert.Null(SquareSettlement.TryCreateAll(
+            ["P1", "P2"], [Payment(amount: long.MaxValue), Payment(amount: 1, id: "P2")], OrderId));
+    }
+
+    /// <summary>The refunded totals of the payments are added, and stay unknown when one cannot be read.</summary>
+    [Fact]
+    public void TryCreateAll_RefundedTotals_AreAddedAndStayUnknownWhenOneIsUnreadable()
+    {
+        var first = new SquarePayment("P1", "COMPLETED", OrderId, new SquareMoney(600, "USD"), new SquareMoney(100, "USD"), ["R1"]);
+        var second = new SquarePayment("P2", "COMPLETED", OrderId, new SquareMoney(450, "USD"), new SquareMoney(50, "USD"), ["R2"]);
+        var unreadable = new SquarePayment("P2", "COMPLETED", OrderId, new SquareMoney(450, "USD"), new SquareMoney(50, "CAD"), []);
+
+        Assert.Equal(150, SquareSettlement.TryCreateAll(["P1", "P2"], [first, second], OrderId)?.RefundedMinor);
+        Assert.Equal(
+            new string?[] { "R1", "R2" },
+            SquareSettlement.TryCreateAll(["P1", "P2"], [first, second], OrderId)?.RefundIds.ToArray());
+        Assert.Null(SquareSettlement.TryCreateAll(["P1", "P2"], [first, unreadable], OrderId)?.RefundedMinor);
+    }
 }

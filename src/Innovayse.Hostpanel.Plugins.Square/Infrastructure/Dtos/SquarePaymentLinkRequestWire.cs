@@ -4,7 +4,7 @@ namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
 
 /// <summary>The body of the create-payment-link call.</summary>
 /// <param name="IdempotencyKey">The key that makes a repeat of the call return the first link.</param>
-/// <param name="QuickPay">The item the link charges.</param>
+/// <param name="Order">The order the link charges, with its reference and its lines.</param>
 /// <param name="CheckoutOptions">What happens after the checkout.</param>
 /// <param name="PaymentNote">The note Square stores on the resulting payment.</param>
 /// <param name="PrePopulatedData">
@@ -12,7 +12,7 @@ namespace Innovayse.Hostpanel.Plugins.Square.Infrastructure.Dtos;
 /// </param>
 internal sealed record SquarePaymentLinkRequestWire(
     [property: JsonPropertyName("idempotency_key")] string IdempotencyKey,
-    [property: JsonPropertyName("quick_pay")] SquareQuickPayWire QuickPay,
+    [property: JsonPropertyName("order")] SquareOrderRequestWire Order,
     [property: JsonPropertyName("checkout_options")] SquareCheckoutOptionsWire CheckoutOptions,
     [property: JsonPropertyName("payment_note")] string PaymentNote,
     [property: JsonPropertyName("pre_populated_data")]

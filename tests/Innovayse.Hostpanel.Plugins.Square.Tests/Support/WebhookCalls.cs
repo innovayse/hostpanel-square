@@ -44,6 +44,16 @@ internal static class WebhookCalls
             + "\"status\":\"COMPLETED\",\"order_id\":\"" + orderId + "\"}}}}";
     }
 
+    /// <summary>A dispute notification the way Square writes it: it names the disputed payment and no order.</summary>
+    /// <param name="paymentId">The id of the disputed payment.</param>
+    /// <returns>The body text.</returns>
+    public static string DisputeCreated(string paymentId)
+    {
+        return "{\"merchant_id\":\"MSYNTH\",\"type\":\"dispute.created\",\"event_id\":\"EV4\","
+            + "\"data\":{\"type\":\"dispute\",\"id\":\"D1\",\"object\":{\"dispute\":{\"id\":\"D1\","
+            + "\"state\":\"EVIDENCE_REQUIRED\",\"disputed_payment\":{\"payment_id\":\"" + paymentId + "\"}}}}}";
+    }
+
     /// <summary>A notification of an event type the plugin does not act on.</summary>
     /// <returns>The body text.</returns>
     public static string OtherEvent()

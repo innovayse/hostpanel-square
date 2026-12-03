@@ -92,13 +92,15 @@ internal sealed class SquareApiClient : ISquareApi
         PaymentInstruction instruction,
         SquareCurrency currency,
         string locationId,
+        IReadOnlyList<SquareOrderLine> lines,
         string? buyerEmail,
         string? merchantSupportEmail,
+        SquareAcceptedMethods methods,
         string idempotencyKey,
         CancellationToken ct)
     {
         var body = SquareRequests.CreatePaymentLink(
-            instruction, currency, locationId, buyerEmail, merchantSupportEmail, idempotencyKey);
+            instruction, currency, locationId, lines, buyerEmail, merchantSupportEmail, methods, idempotencyKey);
         var text = await SendAsync(
             HttpMethod.Post, SquareEndpoints.PaymentLinks, SquareOperations.CreatePaymentLink, body, ct);
         return Read<SquarePaymentLinkWire>(text, PaymentLinkMember, SquareOperations.CreatePaymentLink).ToDomain();
@@ -140,6 +142,23 @@ internal sealed class SquareApiClient : ISquareApi
         var text = await SendAsync(
             HttpMethod.Get, SquareEndpoints.Payment(paymentId), SquareOperations.GetPayment, null, ct);
         return Read<SquarePaymentWire>(text, PaymentMember, SquareOperations.GetPayment).ToDomain();
+    }
+
+    /// <inheritdoc/>
+    /// <exception cref="SquareApiException">Square refused the call or could not be reached.</exception>
+    public async Task<SquareDisputePage> ListDisputesAsync(string locationId, string? cursor, CancellationToken ct)
+    {
+        var text = await SendAsync(
+            HttpMethod.Get, SquareEndpoints.DisputesOf(locationId, cursor), SquareOperations.ListDisputes, null, ct);
+        try
+        {
+            return JsonSerializer.Deserialize<SquareDisputePageWire>(text)?.ToDomain()
+                ?? throw Fail(SquareOperations.ListDisputes, SquareFailureKind.Unreadable);
+        }
+        catch (JsonException)
+        {
+            throw Fail(SquareOperations.ListDisputes, SquareFailureKind.Unreadable);
+        }
     }
 
     /// <inheritdoc/>

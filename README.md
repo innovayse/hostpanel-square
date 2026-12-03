@@ -15,9 +15,9 @@ cancels an unpaid link on request and refunds a paid one on request. It is an ex
 published `Hostpanel.Sdk` package.
 
 - Plugin id: `square`, type `Payment`, manifest version 2.
-- SDK: `Hostpanel.Sdk` **3.11.0** from nuget.org, pinned in `Directory.Packages.props`.
+- SDK: `Hostpanel.Sdk` **3.19.0** from nuget.org, pinned in `Directory.Packages.props`.
 - Target: `net8.0`.
-- API: Square Checkout API, Orders API, Payments API and Refunds API, version `2024-10-17` in the `Square-Version`
+- API: Square Checkout API, Orders API, Payments API and Refunds API, version `2026-11-18` (raised from `2024-10-17` in 1.5.0, see the changelog) in the `Square-Version`
   header. Production is `https://connect.squareup.com`, the sandbox is `https://connect.squareupsandbox.com`.
 - License: proprietary, all rights reserved by Innovayse (see `LICENSE`).
 
@@ -25,17 +25,24 @@ published `Hostpanel.Sdk` package.
 
 ### Start a payment
 
-`POST /v2/online-checkout/payment-links` creates one payment link with a quick pay item.
+`POST /v2/online-checkout/payment-links` creates one payment link for an `order`.
 
-- The name is the invoice text, else the order number, cut to 255 characters. The price is the amount in minor units
-  and the currency. The location is the one of the active mode. The return address is `checkout_options.redirect_url`
-  and must be an absolute `https` address. The order number is the `payment_note`.
+- The order carries the host's order number as its `reference_id` (cut to the 40 characters Square takes; the whole
+  number is also the `payment_note`) and the location of the active mode. Its `line_items` are the invoice lines the
+  host sends (`PaymentInstruction.Lines`, SDK 3.11.0) when every line has a name, a positive price and a quantity of at
+  most five decimals, and the lines add up exactly to the amount. Otherwise one line carries the whole amount: the
+  invoice text, else the order number, cut to 512 characters, quantity 1. The page therefore never shows lines that do
+  not match the total. The return address is `checkout_options.redirect_url` and must be an absolute `https` address.
+- The optional wallet settings (`accept_apple_pay`, `accept_google_pay`, `accept_cash_app_pay`,
+  `accept_afterpay_clearpay`) go as `checkout_options.accepted_payment_methods`. Only a setting that is set is sent; one
+  left empty keeps what Square decides for the account.
 - The id of the order Square creates for the link is the gateway order id. The payer is sent to the link's `url`.
 - Only a Square address of the active mode is ever returned to the host, and the two modes accept different addresses:
   - sandbox: `sandbox.square.link`, and `squareupsandbox.com` with its subdomains;
   - production: `square.link`, and `square.site` and `squareup.com` with their subdomains.
   An address of the other mode, or any other address, fails the payment.
-- The `idempotency_key` is a digest of the order number, amount, currency, location, return address and description.
+- The `idempotency_key` is a digest of the order number, amount, currency, location, return address, description, order
+  lines and wallet settings.
   A retry cannot create a second link, and a changed request never meets Square's refusal of a reused key.
 - The payer's e-mail address, when the host knows one and it can be sent as it is, goes as
   `pre_populated_data.buyer_email`, and the `merchant_support_email` setting goes as
@@ -45,9 +52,15 @@ published `Hostpanel.Sdk` package.
 
 `GET /v2/orders/{id}`, then `GET /v2/payments/{id}` for the one payment of a completed order.
 
-- `Paid` only when the answer is the order that was asked for, is `COMPLETED`, was paid by exactly one tender that names
-  a payment, and that payment is `COMPLETED`, settles that order, has a currency the plugin knows and a positive whole
-  amount. The transaction is the payment id and the amount is the payment's `amount_money`, tips excluded.
+- `Paid` only when the answer is the order that was asked for, is `COMPLETED`, every tender (at most ten, for example a
+  gift card and a card) names a payment, and every one of those payments is `COMPLETED`, settles that order, is in the
+  same currency the plugin knows and has a positive whole amount. The amount is the sum of the payments'
+  `amount_money`, tips excluded. The transaction is the payment id; for an order paid with several payments it is their
+  ids joined with `+`, in the order of the tenders.
+- A paid order is also looked up among the disputes of the location (`GET /v2/disputes?location_id=...`, read page by
+  page, at most 20 pages). A dispute of one of its payments in the state `LOST` or `ACCEPTED` makes the order
+  `Reversed` (SDK 3.19.0), with no transaction; open or won disputes leave it `Paid`. A token without the permission to
+  read disputes cannot tell: the order stays paid and a warning is logged. Any other failure is raised.
 - Anything else that says completed is `Pending` and logs a warning, so it credits nothing.
 - Open, draft and unknown orders are `Pending`. A canceled order is `Declined`: a canceled order is never paid.
 - An order Square reports with HTTP 404 and the code `NOT_FOUND` stays `Pending`, with a warning in the log, unless the
@@ -81,6 +94,8 @@ or wrong is named. The detail never holds a token or a body.
 `GET` order, `GET` payment, then `POST /v2/refunds`. Full or partial, in the payment's currency, only for an order
 proven paid as above.
 
+- An order paid with several payments is refused (`RefundNeedsOnePayment`) and nothing is sent: a refund names one
+  payment, so refund each payment in the Square dashboard.
 - When the host passes the payment id the plugin reported as the transaction (`RefundInstruction.TransactionId`, SDK
   3.11.0), only `GET /v2/payments/{id}` is read and the order is not. The payment must be completed and must settle the
   order of the instruction, so a wrong id can never refund another order. Without a payment id the order is read first,
@@ -123,6 +138,9 @@ mode uses only its own token and location.
   optional; the webhook of the mode, see "Webhook" below.
 - `merchant_support_email` (text, optional): the address the checkout page shows for questions about a payment. A
   value that is not an address is refused before any call, and the Test Connection check reports it.
+- `accept_apple_pay`, `accept_google_pay`, `accept_cash_app_pay`, `accept_afterpay_clearpay` (true or false,
+  optional): which wallet methods the checkout page offers, see "Start a payment". Empty keeps Square's choice; any
+  other text is refused before any call.
 - `currency` (select AUD, CAD, EUR, GBP, JPY, USD, required): the one currency the plugin charges in; it must be the
   currency of the Square account. The host offers Square only for invoices in this currency.
 
@@ -139,7 +157,7 @@ fails is `SquareApiException`, which carries a `SquareFailureKind`. Both live in
 
 The plugin declares the `endpoints` capability and one callback route, `POST /webhook`, and no external origin. In the
 Square Developer Dashboard create a webhook subscription (Webhooks, Subscriptions) for the events `order.created`,
-`order.updated`, `payment.created` and `payment.updated`, with the callback address of this route as its notification
+`order.updated`, `payment.created`, `payment.updated`, `dispute.created` and `dispute.state.updated`, with the callback address of this route as its notification
 URL, and save two settings of the mode that is active:
 
 - `sandbox_webhook_notification_url` / `production_webhook_notification_url` (text): the notification URL of the
@@ -157,7 +175,11 @@ saved. Only the key and URL of the active mode are used.
 The webhook never settles a payment. An `order.created`, `order.updated`, `payment.created` or `payment.updated` event
 makes the plugin ask the host to read that order now (`RequestOrderReadAsync`, with the order id of
 `data.object.order_updated.order_id`, `data.object.order_created.order_id` or `data.object.payment.order_id`), and the
-host then calls `GetStatusAsync`, which reads Square's own state. Every other event is acknowledged and ignored. A
+host then calls `GetStatusAsync`, which reads Square's own state. A `dispute.created` or `dispute.state.updated` event
+names the disputed payment (`data.object.dispute.disputed_payment.payment_id`) and no order, so the plugin reads that
+payment (`GET /v2/payments/{id}`) for its `order_id` and asks the host to read that order, which then reports
+`Reversed` once the dispute is lost. When the payment cannot be read the answer is 503, so Square delivers again. Every
+other event, `refund.updated` included (a refund the host made is already known to it), is acknowledged and ignored. A
 repeated delivery (Square retries until it gets a 2xx) only repeats a harmless request. A host that cannot be asked to
 read an order still accepts the notification and reads the order on its own schedule. Without the two settings the
 plugin works as before, settling by the host's polling.
@@ -170,11 +192,18 @@ reach the network:
 - The create-payment-link answer carries `payment_link.order_id` and `payment_link.url`, and the checkout page of the
   `url` is on the hosts listed above for the mode; an address elsewhere is refused and the payment fails.
 - An order created by a payment link moves to `COMPLETED` once it is paid, and its `tenders` hold one entry with the
-  `payment_id` of the payment.
+  `payment_id` of the payment for each tender.
 - A payment answer has no `refunded_money` while nothing is refunded, and `refunded_money` and `refund_ids` count a
   refund that is still `PENDING`. If not, a retry after Square forgot the idempotency key could send the refund again.
 - A refund keeps the `reason` it was created with, and `GET /v2/refunds/{id}` returns it.
-- `Square-Version: 2024-10-17` is accepted for all calls.
+- `Square-Version: 2026-11-18` is accepted for all calls, and answers keep the members this plugin reads.
+- The create-payment-link request accepts an `order` with `location_id`, `reference_id` (at most 40 characters) and
+  `line_items`, and `checkout_options.accepted_payment_methods` with `apple_pay`, `google_pay`, `cash_app_pay` and
+  `afterpay_clearpay`; a quantity is decimal text of at most five decimals.
+- `GET /v2/disputes` takes `location_id` and `cursor`, lists disputes with `state` and `disputed_payment.payment_id`,
+  and a lost dispute is `LOST`, an accepted one `ACCEPTED`. The permission `DISPUTES_READ` is needed.
+- The dispute webhooks `dispute.created` and `dispute.state.updated` carry `data.object.dispute.disputed_payment`.
+- An order paid with several tenders has one `payment_id` per tender that has a payment.
 - `PUT /v2/orders/{id}` accepts `order.state` `CANCELED` with the `location_id` and the `version` of an open order that
   has no tender, answers the order with the state `CANCELED`, and a cancelled order can no longer be paid on its link.
 - `GET /v2/locations/{id}` answers `status` `ACTIVE`, the alphabetic `currency` and `capabilities` with

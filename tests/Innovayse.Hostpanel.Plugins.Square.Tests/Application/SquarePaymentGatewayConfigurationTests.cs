@@ -183,7 +183,7 @@ public sealed class SquarePaymentGatewayConfigurationTests
         await harness.Gateway.CreatePaymentAsync(SquareSamples.Instruction(), CancellationToken.None);
 
         var body = Assert.Single(harness.Handler.Requests).Read<SquarePaymentLinkRequestWire>();
-        Assert.Equal(GatewayHarness.SandboxLocation, body.QuickPay.LocationId);
+        Assert.Equal(GatewayHarness.SandboxLocation, body.Order.LocationId);
     }
 
     /// <summary>

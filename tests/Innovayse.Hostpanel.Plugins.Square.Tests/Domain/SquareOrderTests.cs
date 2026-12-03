@@ -7,20 +7,20 @@ public sealed class SquareOrderTests
 {
     /// <summary>The order that was asked for, completed and paid by one tender, names its payment.</summary>
     [Fact]
-    public void SettlingPaymentId_CompletedOrderWithOneTender_NamesThePayment()
+    public void SettlingPaymentIds_CompletedOrderWithOneTender_NamesThePayment()
     {
         var order = new SquareOrder("O1", "COMPLETED", ["P1"]);
 
-        Assert.Equal("P1", order.SettlingPaymentId("O1"));
+        Assert.Equal(new[] { "P1" }, order.SettlingPaymentIds("O1"));
     }
 
     /// <summary>An answer for another order names no payment, however complete it looks.</summary>
     [Fact]
-    public void SettlingPaymentId_AnotherOrder_IsNull()
+    public void SettlingPaymentIds_AnotherOrder_IsNull()
     {
         var order = new SquareOrder("O2", "COMPLETED", ["P1"]);
 
-        Assert.Null(order.SettlingPaymentId("O1"));
+        Assert.Null(order.SettlingPaymentIds("O1"));
     }
 
     /// <summary>An order that is not completed names no payment.</summary>
@@ -30,23 +30,40 @@ public sealed class SquareOrderTests
     [InlineData("CANCELED")]
     [InlineData("DRAFT")]
     [InlineData(null)]
-    public void SettlingPaymentId_UnfinishedOrder_IsNull(string? state)
+    public void SettlingPaymentIds_UnfinishedOrder_IsNull(string? state)
     {
         var order = new SquareOrder("O1", state, ["P1"]);
 
-        Assert.Null(order.SettlingPaymentId("O1"));
+        Assert.Null(order.SettlingPaymentIds("O1"));
     }
 
-    /// <summary>
-    /// An order with no tender, with two tenders, or whose tender names no payment has no single payment.
-    /// </summary>
+    /// <summary>An order with no tender, a tender without a payment or a payment named twice has no proof to read.</summary>
     [Fact]
-    public void SettlingPaymentId_NotExactlyOneTenderWithAPayment_IsNull()
+    public void SettlingPaymentIds_NoTenderOrATenderWithoutAPayment_IsNull()
     {
-        Assert.Null(new SquareOrder("O1", "COMPLETED", []).SettlingPaymentId("O1"));
-        Assert.Null(new SquareOrder("O1", "COMPLETED", ["P1", "P2"]).SettlingPaymentId("O1"));
-        Assert.Null(new SquareOrder("O1", "COMPLETED", [null]).SettlingPaymentId("O1"));
-        Assert.Null(new SquareOrder("O1", "COMPLETED", [string.Empty]).SettlingPaymentId("O1"));
+        Assert.Null(new SquareOrder("O1", "COMPLETED", []).SettlingPaymentIds("O1"));
+        Assert.Null(new SquareOrder("O1", "COMPLETED", [null]).SettlingPaymentIds("O1"));
+        Assert.Null(new SquareOrder("O1", "COMPLETED", [string.Empty]).SettlingPaymentIds("O1"));
+        Assert.Null(new SquareOrder("O1", "COMPLETED", ["P1", null]).SettlingPaymentIds("O1"));
+        Assert.Null(new SquareOrder("O1", "COMPLETED", ["P1", "P1"]).SettlingPaymentIds("O1"));
+    }
+
+    /// <summary>An order paid with several tenders names one payment per tender, in order.</summary>
+    [Fact]
+    public void SettlingPaymentIds_SeveralTendersWithPayments_NamesThemAllInOrder()
+    {
+        var order = new SquareOrder("O1", "COMPLETED", ["P1", "P2"]);
+
+        Assert.Equal(new[] { "P1", "P2" }, order.SettlingPaymentIds("O1"));
+    }
+
+    /// <summary>More tenders than the plugin reads leave the order unproven.</summary>
+    [Fact]
+    public void SettlingPaymentIds_MoreTendersThanTheLimit_IsNull()
+    {
+        var ids = Enumerable.Range(0, SquareOrder.MaxTenders + 1).Select(i => (string?)("P" + i)).ToList();
+
+        Assert.Null(new SquareOrder("O1", "COMPLETED", ids).SettlingPaymentIds("O1"));
     }
 
     /// <summary>The id comparison is exact: a different case is another order.</summary>

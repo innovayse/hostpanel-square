@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "square",
   "name": "Square",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "author": "Innovayse",
   "description": "Payments on Square's hosted checkout page with the methods enabled on the account, a verified webhook that speeds up the status read, a connection check, cancelling an unpaid link and refunds.",
   "type": "Payment",
@@ -17,7 +17,7 @@
   "entryPoint": "Innovayse.Hostpanel.Plugins.Square.Application.SquarePaymentGateway",
   "sdkVersion": "1.0",
   "license": "Proprietary",
-  "minHostVersion": "0.10.0",
+  "minHostVersion": "0.12.0",
   "permissions": [],
   "documentationUrl": "https://github.com/innovayse/hostpanel-square#readme",
   "supportUrl": "https://github.com/innovayse/hostpanel-square/issues",
@@ -100,6 +100,34 @@
       "description": "setting.merchantSupportEmail.help"
     },
     {
+      "key": "accept_apple_pay",
+      "label": "setting.acceptApplePay",
+      "type": "boolean",
+      "required": false,
+      "description": "setting.acceptApplePay.help"
+    },
+    {
+      "key": "accept_google_pay",
+      "label": "setting.acceptGooglePay",
+      "type": "boolean",
+      "required": false,
+      "description": "setting.acceptGooglePay.help"
+    },
+    {
+      "key": "accept_cash_app_pay",
+      "label": "setting.acceptCashAppPay",
+      "type": "boolean",
+      "required": false,
+      "description": "setting.acceptCashAppPay.help"
+    },
+    {
+      "key": "accept_afterpay_clearpay",
+      "label": "setting.acceptAfterpayClearpay",
+      "type": "boolean",
+      "required": false,
+      "description": "setting.acceptAfterpayClearpay.help"
+    },
+    {
       "key": "currency",
       "label": "setting.currency",
       "type": "select",
@@ -141,7 +169,15 @@
       "setting.productionWebhookSignatureKey": "Production webhook signature key",
       "setting.productionWebhookSignatureKey.help": "The signature key of the webhook subscription created in the Square production account. Optional; without it webhook deliveries are refused and payments settle by polling.",
       "setting.productionWebhookNotificationUrl": "Production webhook notification URL",
-      "setting.productionWebhookNotificationUrl.help": "The notification URL of that subscription, exactly as registered at Square: the address of this plugin's webhook callback route."
+      "setting.productionWebhookNotificationUrl.help": "The notification URL of that subscription, exactly as registered at Square: the address of this plugin's webhook callback route.",
+      "setting.acceptApplePay": "Apple Pay",
+      "setting.acceptApplePay.help": "Optional. Turn on to offer Apple Pay on the checkout page, turn off to hide it. Leave it unset to keep what Square decides for the account. Square offers a method only where the account and the payer allow it.",
+      "setting.acceptGooglePay": "Google Pay",
+      "setting.acceptGooglePay.help": "Optional. Turn on to offer Google Pay on the checkout page, turn off to hide it. Leave it unset to keep what Square decides for the account. Square offers a method only where the account and the payer allow it.",
+      "setting.acceptCashAppPay": "Cash App Pay",
+      "setting.acceptCashAppPay.help": "Optional. Turn on to offer Cash App Pay on the checkout page, turn off to hide it. Leave it unset to keep what Square decides for the account. Square offers a method only where the account and the payer allow it.",
+      "setting.acceptAfterpayClearpay": "Afterpay / Clearpay",
+      "setting.acceptAfterpayClearpay.help": "Optional. Turn on to offer Afterpay / Clearpay on the checkout page, turn off to hide it. Leave it unset to keep what Square decides for the account. Square offers a method only where the account and the payer allow it."
     },
     "ru": {
       "setting.mode": "Режим",
@@ -167,7 +203,15 @@
       "setting.productionWebhookSignatureKey": "Ключ подписи боевого webhook",
       "setting.productionWebhookSignatureKey.help": "Ключ подписи подписки на webhook, созданной в боевом аккаунте Square. Необязательно; без него доставки webhook отклоняются, а платежи обновляются опросом.",
       "setting.productionWebhookNotificationUrl": "URL уведомлений боевого webhook",
-      "setting.productionWebhookNotificationUrl.help": "URL уведомлений этой подписки в точности как он указан в Square: адрес callback-маршрута webhook этого плагина."
+      "setting.productionWebhookNotificationUrl.help": "URL уведомлений этой подписки в точности как он указан в Square: адрес callback-маршрута webhook этого плагина.",
+      "setting.acceptApplePay": "Apple Pay",
+      "setting.acceptApplePay.help": "Необязательно. Включите, чтобы предложить Apple Pay на странице оплаты, выключите, чтобы скрыть. Оставьте без значения, чтобы действовало решение Square для аккаунта. Square предлагает способ только там, где его разрешают аккаунт и плательщик.",
+      "setting.acceptGooglePay": "Google Pay",
+      "setting.acceptGooglePay.help": "Необязательно. Включите, чтобы предложить Google Pay на странице оплаты, выключите, чтобы скрыть. Оставьте без значения, чтобы действовало решение Square для аккаунта. Square предлагает способ только там, где его разрешают аккаунт и плательщик.",
+      "setting.acceptCashAppPay": "Cash App Pay",
+      "setting.acceptCashAppPay.help": "Необязательно. Включите, чтобы предложить Cash App Pay на странице оплаты, выключите, чтобы скрыть. Оставьте без значения, чтобы действовало решение Square для аккаунта. Square предлагает способ только там, где его разрешают аккаунт и плательщик.",
+      "setting.acceptAfterpayClearpay": "Afterpay / Clearpay",
+      "setting.acceptAfterpayClearpay.help": "Необязательно. Включите, чтобы предложить Afterpay / Clearpay на странице оплаты, выключите, чтобы скрыть. Оставьте без значения, чтобы действовало решение Square для аккаунта. Square предлагает способ только там, где его разрешают аккаунт и плательщик."
     },
     "hy": {
       "setting.mode": "Ռեժիմ",
@@ -193,7 +237,15 @@
       "setting.productionWebhookSignatureKey": "Իրական webhook-ի ստորագրության բանալի",
       "setting.productionWebhookSignatureKey.help": "Square-ի իրական հաշվում ստեղծված webhook բաժանորդագրության ստորագրության բանալին։ Ըստ ցանկության․ առանց դրա webhook-ի առաքումները մերժվում են, իսկ վճարումները թարմացվում են հարցումով։",
       "setting.productionWebhookNotificationUrl": "Իրական webhook-ի ծանուցման URL",
-      "setting.productionWebhookNotificationUrl.help": "Այդ բաժանորդագրության ծանուցման URL-ը ճիշտ այնպես, ինչպես գրանցված է Square-ում՝ այս պլագինի webhook callback երթուղու հասցեն։"
+      "setting.productionWebhookNotificationUrl.help": "Այդ բաժանորդագրության ծանուցման URL-ը ճիշտ այնպես, ինչպես գրանցված է Square-ում՝ այս պլագինի webhook callback երթուղու հասցեն։",
+      "setting.acceptApplePay": "Apple Pay",
+      "setting.acceptApplePay.help": "Ըստ ցանկության։ Միացրեք՝ վճարման էջում Apple Pay առաջարկելու համար, անջատեք՝ թաքցնելու համար։ Թողեք առանց արժեքի՝ Square-ի որոշումը հաշվի համար պահպանելու համար։ Square-ը եղանակն առաջարկում է միայն այնտեղ, որտեղ հաշիվը և վճարողը թույլ են տալիս։",
+      "setting.acceptGooglePay": "Google Pay",
+      "setting.acceptGooglePay.help": "Ըստ ցանկության։ Միացրեք՝ վճարման էջում Google Pay առաջարկելու համար, անջատեք՝ թաքցնելու համար։ Թողեք առանց արժեքի՝ Square-ի որոշումը հաշվի համար պահպանելու համար։ Square-ը եղանակն առաջարկում է միայն այնտեղ, որտեղ հաշիվը և վճարողը թույլ են տալիս։",
+      "setting.acceptCashAppPay": "Cash App Pay",
+      "setting.acceptCashAppPay.help": "Ըստ ցանկության։ Միացրեք՝ վճարման էջում Cash App Pay առաջարկելու համար, անջատեք՝ թաքցնելու համար։ Թողեք առանց արժեքի՝ Square-ի որոշումը հաշվի համար պահպանելու համար։ Square-ը եղանակն առաջարկում է միայն այնտեղ, որտեղ հաշիվը և վճարողը թույլ են տալիս։",
+      "setting.acceptAfterpayClearpay": "Afterpay / Clearpay",
+      "setting.acceptAfterpayClearpay.help": "Ըստ ցանկության։ Միացրեք՝ վճարման էջում Afterpay / Clearpay առաջարկելու համար, անջատեք՝ թաքցնելու համար։ Թողեք առանց արժեքի՝ Square-ի որոշումը հաշվի համար պահպանելու համար։ Square-ը եղանակն առաջարկում է միայն այնտեղ, որտեղ հաշիվը և վճարողը թույլ են տալիս։"
     }
   }
 }

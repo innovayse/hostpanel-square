@@ -14,8 +14,10 @@ internal interface ISquareApi
     /// <param name="instruction">The payment to start.</param>
     /// <param name="currency">The currency to charge in.</param>
     /// <param name="locationId">The Square location the payment is taken at.</param>
+    /// <param name="lines">The lines of the order the link is made for; their total is the amount.</param>
     /// <param name="buyerEmail">The payer's address to prefill on the page, or <see langword="null"/> for none.</param>
     /// <param name="merchantSupportEmail">The address the page shows for questions, or <see langword="null"/>.</param>
+    /// <param name="methods">The wallet methods the administrator set; those left unset are not sent.</param>
     /// <param name="idempotencyKey">The key; the same key returns the first link instead of creating another.</param>
     /// <param name="ct">Cancellation token.</param>
     /// <returns>The created payment link.</returns>
@@ -23,8 +25,10 @@ internal interface ISquareApi
         PaymentInstruction instruction,
         SquareCurrency currency,
         string locationId,
+        IReadOnlyList<SquareOrderLine> lines,
         string? buyerEmail,
         string? merchantSupportEmail,
+        SquareAcceptedMethods methods,
         string idempotencyKey,
         CancellationToken ct);
 
@@ -77,4 +81,11 @@ internal interface ISquareApi
         string hostRefundId,
         string idempotencyKey,
         CancellationToken ct);
+
+    /// <summary>Reads one page of the disputes of a location.</summary>
+    /// <param name="locationId">The Square location id.</param>
+    /// <param name="cursor">The cursor of the page, or <see langword="null"/> for the first page.</param>
+    /// <param name="ct">Cancellation token.</param>
+    /// <returns>The page.</returns>
+    Task<SquareDisputePage> ListDisputesAsync(string locationId, string? cursor, CancellationToken ct);
 }

@@ -142,4 +142,33 @@ public sealed class SquareRequestIdsTests
     {
         Assert.Throws<ArgumentException>(() => SquareRequestIds.ForCancel(orderId, 7));
     }
+
+    /// <summary>Other lines or another wallet choice are another key, and the same ones are the same key.</summary>
+    [Fact]
+    public void ForPaymentLink_LinesOrMethodsChanged_GiveAnotherKey()
+    {
+        IReadOnlyList<SquareOrderLine> one = [new SquareOrderLine("Hosting", "1", 1050)];
+        IReadOnlyList<SquareOrderLine> two = [new SquareOrderLine("Hosting", "2", 525)];
+        var baseline = SquareRequestIds.ForPaymentLink("INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, null, one);
+
+        Assert.Equal(
+            baseline,
+            SquareRequestIds.ForPaymentLink("INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, null, one));
+        Assert.NotEqual(
+            baseline,
+            SquareRequestIds.ForPaymentLink("INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, null, two));
+        Assert.NotEqual(
+            baseline,
+            SquareRequestIds.ForPaymentLink(
+                "INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, null, one, new SquareAcceptedMethods(true, null, null, null)));
+        Assert.NotEqual(
+            SquareRequestIds.ForPaymentLink(
+                "INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, null, one, new SquareAcceptedMethods(true, null, null, null)),
+            SquareRequestIds.ForPaymentLink(
+                "INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, null, one, new SquareAcceptedMethods(false, null, null, null)));
+        Assert.Equal(
+            baseline,
+            SquareRequestIds.ForPaymentLink(
+                "INV-1", 1050, "USD", "L1", ReturnUrl, "Hosting", null, null, one, SquareAcceptedMethods.Unset));
+    }
 }

@@ -279,4 +279,83 @@ public sealed class SquareWebhookTests
         Assert.DoesNotContain(WebhookCalls.NotificationUrl, TextOf(reply));
         Assert.DoesNotContain(SquareSamples.OrderId, TextOf(reply));
     }
+
+    /// <summary>A signed dispute notification asks Square which order the payment settles, then asks the host to read it.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_SignedDispute_AsksTheHostToReadTheOrderOfTheDisputedPayment()
+    {
+        var harness = Harness();
+        harness.Handler.Reply(
+            HttpMethod.Get,
+            "/v2/payments/PAYSYNTH",
+            System.Net.HttpStatusCode.OK,
+            SquareSamples.Payment(id: "PAYSYNTH", orderId: SquareSamples.OrderId));
+        var host = new RecordingPaymentHostApi();
+        var body = WebhookCalls.DisputeCreated("PAYSYNTH");
+
+        var reply = await harness.Gateway.HandleAsync(
+            WebhookCalls.Call(body, WebhookCalls.Sign(body), host), CancellationToken.None);
+
+        Assert.Equal(200, reply.Status);
+        Assert.Equal(new[] { SquareSamples.OrderId }, host.Requested.ToArray());
+        Assert.Equal("/v2/payments/PAYSYNTH", Assert.Single(harness.Handler.Requests).Path);
+    }
+
+    /// <summary>A dispute with a wrong signature is refused before Square is asked anything.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_DisputeWithWrongSignature_IsRefusedAndNothingIsRead()
+    {
+        var harness = Harness();
+        var host = new RecordingPaymentHostApi();
+        var body = WebhookCalls.DisputeCreated("PAYSYNTH");
+
+        var reply = await harness.Gateway.HandleAsync(
+            WebhookCalls.Call(body, WebhookCalls.Sign(body, "another-key"), host), CancellationToken.None);
+
+        Assert.Equal(403, reply.Status);
+        Assert.Empty(host.Requested);
+        Assert.Empty(harness.Handler.Requests);
+    }
+
+    /// <summary>When Square cannot be asked about the disputed payment the answer is 503, so Square delivers again.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_DisputeWhilePaymentCannotBeRead_AnswersUnavailable()
+    {
+        var harness = Harness();
+        harness.Handler.Reply(
+            HttpMethod.Get, "/v2/payments/PAYSYNTH", System.Net.HttpStatusCode.ServiceUnavailable, SquareSamples.Error("X"));
+        var host = new RecordingPaymentHostApi();
+        var body = WebhookCalls.DisputeCreated("PAYSYNTH");
+
+        var reply = await harness.Gateway.HandleAsync(
+            WebhookCalls.Call(body, WebhookCalls.Sign(body), host), CancellationToken.None);
+
+        Assert.Equal(503, reply.Status);
+        Assert.Empty(host.Requested);
+        Assert.DoesNotContain(SquareSamples.Detail, TextOf(reply), StringComparison.Ordinal);
+    }
+
+    /// <summary>A dispute while the access token of the mode is missing is answered 503 and names no token.</summary>
+    /// <returns>A task that completes when the assertions have run.</returns>
+    [Fact]
+    public async Task HandleAsync_DisputeWithoutAnAccessToken_AnswersUnavailable()
+    {
+        var harness = new GatewayHarness(new Dictionary<string, string?>
+        {
+            [SquareConfigKeys.SandboxWebhookSignatureKey] = WebhookCalls.SignatureKey,
+            [SquareConfigKeys.SandboxWebhookNotificationUrl] = WebhookCalls.NotificationUrl,
+            [SquareConfigKeys.SandboxAccessToken] = null,
+        });
+        var host = new RecordingPaymentHostApi();
+        var body = WebhookCalls.DisputeCreated("PAYSYNTH");
+
+        var reply = await harness.Gateway.HandleAsync(
+            WebhookCalls.Call(body, WebhookCalls.Sign(body), host), CancellationToken.None);
+
+        Assert.Equal(503, reply.Status);
+        Assert.Empty(host.Requested);
+    }
 }
