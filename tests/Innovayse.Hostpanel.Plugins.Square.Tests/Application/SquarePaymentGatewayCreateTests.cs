@@ -128,15 +128,15 @@ public sealed class SquarePaymentGatewayCreateTests
     /// <summary>A description longer than Square takes is cut to the limit.</summary>
     /// <returns>A task that completes when the assertions have run.</returns>
     [Fact]
-    public async Task CreatePaymentAsync_DescriptionOver255Characters_IsCutToTheLimit()
+    public async Task CreatePaymentAsync_DescriptionOver512Characters_IsCutToTheLimit()
     {
         var harness = LinkHarness();
-        var instruction = SquareSamples.Instruction(description: new string('x', 400));
+        var instruction = SquareSamples.Instruction(description: new string('x', 600));
 
         await harness.Gateway.CreatePaymentAsync(instruction, CancellationToken.None);
 
         var body = Assert.Single(harness.Handler.Requests).Read<SquarePaymentLinkRequestWire>();
-        Assert.Equal(255, body.Order.LineItems[0].Name.Length);
+        Assert.Equal(512, body.Order.LineItems[0].Name.Length);
     }
 
     /// <summary>The same request repeated gets the same idempotency key, and a changed amount gets another.</summary>
